@@ -1,0 +1,2748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab Utility Permission Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%233b82f6'/%3E%3Cstop offset='100%25' stop-color='%2310b981'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cpath d='M32 12 L48 18 V32 C48 42.5 41 50.5 32 54 C23 50.5 16 42.5 16 32 V18 Z' fill='%230f172a' fill-opacity='0.28' stroke='%23ffffff' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M24 33 L29.5 38.5 L41 26' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface-subtle: #f8fafc;
+      --panel: #ffffff;
+      --panel-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #059669;
+      --success-hover: #047857;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --radius: 14px;
+      --shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Login View */
+    .login-wrapper {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px 32px;
+      box-shadow: var(--shadow);
+    }
+
+    .brand-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #3b82f6, #10b981);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 20px;
+      margin-bottom: 16px;
+      color: #fff;
+    }
+
+    .login-card h1 {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .login-card p.sub {
+      color: var(--muted);
+      font-size: 13.5px;
+      margin-bottom: 24px;
+    }
+
+    /* Forms & Inputs */
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 6px;
+    }
+
+    label .req {
+      color: #dc2626;
+      margin-left: 2px;
+    }
+
+    label .opt {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 12px;
+      margin-left: 4px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="tel"],
+    textarea,
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input:focus,
+    textarea:focus,
+    select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 76px;
+    }
+
+    /* Buttons */
+    button, .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-decoration: none;
+      color: #fff;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+    }
+    .btn-success:hover:not(:disabled) {
+      background: var(--success-hover);
+    }
+
+    .btn-danger {
+      background: var(--danger);
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: var(--danger-hover);
+    }
+
+    .btn-outline {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+    .btn-outline:hover:not(:disabled) {
+      background: var(--panel-alt);
+      border-color: #94a3b8;
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 12.5px;
+    }
+
+    .btn-full {
+      width: 100%;
+    }
+
+    /* Main Layout */
+    .app-container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-title h2 {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .ip-pill {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      padding: 3px 10px;
+      border-radius: 999px;
+      color: #1d4ed8;
+      font-family: Consolas, monospace;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    .connect-key-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fef2f2;
+      border: 1.5px solid #f87171;
+      padding: 5px 14px;
+      border-radius: 10px;
+      color: #dc2626;
+      font-family: Consolas, monospace;
+      font-size: 16.5px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(220, 38, 38, 0.12);
+    }
+
+    .connect-key-pill:hover {
+      background: #fee2e2;
+      border-color: #dc2626;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .role-switch {
+      display: inline-flex;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+    }
+
+    .role-switch button {
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 14px;
+      font-size: 13px;
+      border-radius: 6px;
+    }
+
+    .role-switch button.active-tech {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .role-switch button.active-adv {
+      background: var(--success);
+      color: #fff;
+    }
+
+    /* Alert / Toast / Incoming Banner */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      color: var(--text);
+      padding: 12px 18px;
+      border-radius: 10px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+      font-size: 13.5px;
+      z-index: 9999;
+      max-width: 380px;
+    }
+    .toast.error {
+      border-left-color: var(--danger);
+    }
+    .toast.success {
+      border-left-color: var(--success);
+    }
+
+    .incoming-banner {
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.16), rgba(16, 185, 129, 0.14));
+      border: 1px solid #f59e0b;
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-header h3 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 960px) {
+      .grid-2, .form-row-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Connection Status Pills */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .badge-connected {
+      background: #dcfce7;
+      color: #15803d;
+      border: 1px solid #4ade80;
+    }
+
+    .badge-online-solid {
+      background: #16a34a;
+      color: #ffffff;
+      border: 1px solid #15803d;
+    }
+
+    .badge-disconnected {
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    }
+
+    .badge-pending {
+      background: #fffbeb;
+      color: #b45309;
+      border: 1px solid #fde68a;
+    }
+
+    .badge-approved {
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+    }
+
+    .badge-rejected {
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Peer List */
+    .peer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .peer-item {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .peer-item .name {
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .peer-item .sub {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: Consolas, monospace;
+    }
+
+    .scan-panel {
+      margin-top: 16px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .scan-row-active {
+      background: #f0fdf4;
+    }
+
+    .scan-row-active td:first-child {
+      border-left: 4px solid #16a34a;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      color: #475569;
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: #f8fafc;
+    }
+
+    tr:hover td {
+      background: #f8fafc;
+    }
+
+    /* Pending Advisor Cards */
+    .req-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--warning);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+
+    .req-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .req-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+
+    .req-meta-grid div span {
+      display: block;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .req-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .req-actions input {
+      flex: 1;
+      min-width: 210px;
+    }
+
+    .csv-box {
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .csv-path {
+      font-family: Consolas, monospace;
+      color: #1d4ed8;
+      word-break: break-all;
+    }
+
+    .kpi-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .kpi-pill {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    .error-msg {
+      color: #b91c1c;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 900;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .modal-header h3 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .role-pill-locked {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+    }
+
+    .role-pill-tech {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #bfdbfe;
+    }
+
+    .role-pill-adv {
+      background: #ecfdf5;
+      color: #047857;
+      border-color: #a7f3d0;
+    }
+
+    .role-pill-student {
+      background: #fffbeb;
+      color: #b45309;
+      border-color: #fde68a;
+    }
+
+    .auth-switch-row {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .auth-switch-btn {
+      background: transparent;
+      border: none;
+      color: #2563eb;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0 4px;
+      font-size: 13px;
+      text-decoration: underline;
+    }
+
+    .tunnel-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .tunnel-url-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #047857;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-family: Consolas, monospace;
+      font-size: 12.5px;
+      text-decoration: none;
+      word-break: break-all;
+    }
+
+    /* Equipment Photo Tray */
+    .tray-shell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .tray-arrow-btn {
+      flex-shrink: 0;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+      font-size: 20px;
+      font-weight: 700;
+      padding: 0;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+
+    .tray-arrow-btn:hover {
+      background: #eff6ff;
+      border-color: #2563eb;
+      color: #2563eb;
+    }
+
+    .equipment-tray {
+      display: flex;
+      gap: 14px;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      padding: 6px 4px 10px;
+      flex: 1;
+      outline: none;
+    }
+
+    .equipment-tray::-webkit-scrollbar {
+      height: 7px;
+    }
+
+    .equipment-tray::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+
+    .eq-card {
+      flex: 0 0 190px;
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .eq-card:hover {
+      transform: translateY(-2px);
+      border-color: #2563eb;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.12);
+    }
+
+    .eq-card.selected {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+    }
+
+    .eq-card.booked {
+      opacity: 0.72;
+      border-color: #fca5a5;
+      background: #fef2f2;
+      cursor: not-allowed;
+    }
+
+    .eq-card-img {
+      width: 100%;
+      height: 126px;
+      object-fit: cover;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .eq-card-body {
+      padding: 10px 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .eq-card-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.3;
+    }
+
+    /* Hourly Start-Time Picker Grid */
+    .start-time-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+      gap: 7px;
+      margin-top: 6px;
+    }
+
+    .start-time-pill {
+      padding: 7px 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      cursor: pointer;
+    }
+
+    .start-time-pill:hover {
+      background: #eff6ff;
+      border-color: #2563eb;
+      color: #1d4ed8;
+    }
+
+    .start-time-pill.active {
+      background: #2563eb;
+      border-color: #1d4ed8;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN / REGISTER SCREEN -->
+  <div id="loginView" class="login-wrapper">
+    <div class="login-card">
+      <div class="brand-icon">LU</div>
+      <h1 id="authHeading">Lab Utility Dashboard</h1>
+      <p class="sub" id="authSub">Sign in as Lab Technician, Thesis Advisor, or Student.</p>
+
+      <div id="loginError" class="error-msg hidden"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="loginUsername">Username / Amrita Email</label>
+          <input type="text" id="loginUsername" autocomplete="username" placeholder="admin, advisor, or @cb.students.amrita.edu" required />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" autocomplete="current-password" placeholder="Enter password" required />
+        </div>
+        <button type="submit" class="btn-primary btn-full" id="loginBtn">Sign In</button>
+      </form>
+
+      <form id="registerForm" class="hidden">
+        <div class="form-group">
+          <label for="regFullName">Full Name <span class="req">*</span></label>
+          <input type="text" id="regFullName" placeholder="Enter your full name" required />
+        </div>
+        <div class="form-group">
+          <label for="regEmail">Amrita Email ID <span class="req">*</span> <span class="opt">(@cb.students.amrita.edu or @cb.amrita.edu)</span></label>
+          <input type="text" id="regEmail" autocomplete="username" placeholder="e.g. cb.en.u4eee23042@cb.students.amrita.edu" required />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="regPassword">Set Password <span class="req">*</span></label>
+            <input type="password" id="regPassword" autocomplete="new-password" minlength="4" placeholder="Min 4 chars" required />
+          </div>
+          <div class="form-group">
+            <label for="regConfirm">Confirm Password <span class="req">*</span></label>
+            <input type="password" id="regConfirm" autocomplete="new-password" minlength="4" placeholder="Repeat password" required />
+          </div>
+        </div>
+        <button type="submit" class="btn-success btn-full" id="registerBtn">Register New User</button>
+      </form>
+
+      <div class="auth-switch-row">
+        <div id="authSwitchPrompt" style="margin-bottom:8px;">New student applying for lab utility?</div>
+        <button type="button" class="btn-outline btn-full" id="toggleAuthModeBtn">Register New User</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN DASHBOARD VIEW -->
+  <div id="appView" class="app-container hidden">
+
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-icon" style="margin-bottom:0;width:42px;height:42px;font-size:17px;">LU</div>
+        <div class="topbar-title">
+          <h2>Lab Utility Permission Dashboard</h2>
+          <div class="topbar-meta" id="staffTopbarMeta">
+            <span>PC Name: <strong id="stationNameDisplay">-</strong></span>
+            <button type="button" class="btn-outline btn-sm" id="renameStationBtn" style="padding:2px 8px;font-size:11.5px;">Rename</button>
+            <span>Wi-Fi Address:</span>
+            <span class="ip-pill" id="myAddressPill" title="Click to copy IP:Port">-</span>
+          </div>
+          <div class="topbar-meta hidden" id="studentTopbarMeta">
+            <span>Signed in as: <strong id="studentProfileSummary">-</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span id="activeRoleBadge" class="role-pill-locked role-pill-tech">Lab Technician</span>
+        <button type="button" class="btn-outline btn-sm" id="resetPasswordBtn" onclick="openResetPasswordModal()">Reset Password</button>
+        <button type="button" class="btn-outline btn-sm" onclick="logout()">Logout</button>
+      </div>
+    </header>
+
+    <!-- RESET PASSWORD MODAL -->
+    <div id="resetPasswordModal" class="modal-backdrop hidden" onclick="if (event.target === this) closeResetPasswordModal();">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Reset Password</h3>
+          <button type="button" class="btn-outline btn-sm" onclick="closeResetPasswordModal()">Close</button>
+        </div>
+        <p id="resetPasswordAccountMeta" style="font-size:12.5px;color:var(--muted);margin-bottom:14px;"></p>
+        <div id="resetPasswordError" class="error-msg hidden"></div>
+        <form id="resetPasswordForm">
+          <div class="form-group">
+            <label for="rpCurrent">Current Password</label>
+            <input type="password" id="rpCurrent" autocomplete="current-password" required />
+          </div>
+          <div class="form-group">
+            <label for="rpNew">New Password <span class="opt">(min. 4 characters)</span></label>
+            <input type="password" id="rpNew" autocomplete="new-password" minlength="4" required />
+          </div>
+          <div class="form-group">
+            <label for="rpConfirm">Confirm New Password</label>
+            <input type="password" id="rpConfirm" autocomplete="new-password" minlength="4" required />
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
+            <button type="button" class="btn-outline btn-sm" onclick="closeResetPasswordModal()">Cancel</button>
+            <button type="submit" class="btn-primary btn-sm" id="rpSubmitBtn">Update Password</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- INCOMING CONNECTION REQUESTS BANNER -->
+    <div id="incomingRequestsContainer"></div>
+
+    <!-- PUBLIC STUDENT INTERNET LINK (STAFF ONLY) -->
+    <div id="publicTunnelCard" class="tunnel-banner">
+      <div>
+        <div style="font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span>Student Portal Internet Link</span>
+          <span id="tunnelStatusBadge" class="badge badge-disconnected">Offline (LAN Only)</span>
+        </div>
+        <div id="tunnelHelpText" style="font-size:12px;color:var(--muted);margin-top:3px;">
+          Enable a public HTTPS link so students can register and apply from any Wi-Fi or mobile internet.
+        </div>
+        <div id="tunnelLinkRow" class="hidden" style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <a id="tunnelUrlAnchor" class="tunnel-url-pill" href="#" target="_blank" rel="noopener noreferrer">-</a>
+          <button type="button" class="btn-outline btn-sm" onclick="copyTunnelUrl()">Copy Student Link</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" class="btn-primary btn-sm" id="startTunnelBtn" onclick="startPublicTunnel()">Enable Public Internet Link</button>
+        <button type="button" class="btn-danger btn-sm hidden" id="stopTunnelBtn" onclick="stopPublicTunnel()">Stop Public Link</button>
+      </div>
+    </div>
+
+    <!-- WIFI PEER CONNECTION PANEL -->
+    <section class="card" id="wifiConnectionCard">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <h3>Wi-Fi &amp; Cross-Network Connection</h3>
+          <span id="connStatusBadge" class="badge badge-disconnected">
+            <span class="dot"></span> Disconnected
+          </span>
+          <span id="myConnectKeyPill" class="connect-key-pill" title="Click to copy your 9-digit Connect Key" onclick="copyMyConnectKey()">KEY: —</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn-primary btn-sm" id="scanWifiDevicesBtn" onclick="scanWifiNetwork()">
+            List Connected Wi-Fi Devices
+          </button>
+          <div id="connectedPeerActions" class="hidden">
+            <button type="button" class="btn-danger btn-sm" onclick="disconnectPeer()">Disconnect PC</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Connected Peer Summary -->
+      <div id="connectedPeerBox" class="hidden" style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:14px 16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <div style="font-size:14.5px;font-weight:700;color:#047857;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="peerSummaryTitle">Connected</span>
+              <span id="peerAccessBadge" class="badge badge-approved hidden">Thesis Advisor</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--muted);margin-top:2px;" id="peerSummaryMeta"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-primary btn-sm hidden" id="promoteAdvisorBtn" onclick="promoteConnectedAsAdvisor()">
+              Set as Thesis Advisor
+            </button>
+            <span class="badge badge-connected" id="peerOnlineBadge">Live Link Active</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Saved Thesis Advisor Bar (Lab Technician Only) -->
+      <div id="savedAdvisorBar" class="hidden" style="margin-bottom:14px;padding:10px 14px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div style="font-size:13px;">
+          <strong>Saved Thesis Advisor:</strong>
+          <span id="savedAdvisorLabel">—</span>
+          <span class="ip-pill" id="savedAdvisorKeyPill" style="margin-left:6px;cursor:default;">—</span>
+        </div>
+        <button type="button" class="btn-success btn-sm" id="reconnectSavedAdvisorBtn" onclick="connectToSavedAdvisor()">
+          Reconnect Saved Advisor
+        </button>
+      </div>
+
+      <!-- Connect Controls (Shown when not connected or to switch peer) -->
+      <div id="connectControlsBox">
+        <div id="outgoingStatusBox" class="hidden" style="margin-bottom:14px;padding:10px 14px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;font-size:13px;color:#b45309;"></div>
+
+        <div>
+          <label for="remoteKeyInput">Connect Directly by 9-Digit Key <span class="opt">(Same Wi-Fi or Different Network — AnyDesk/AnyRust style)</span></label>
+          <div style="display:flex;gap:8px;max-width:560px;">
+            <input type="text" id="remoteKeyInput" placeholder="Enter other PC's 9-digit key (e.g. 482 915 307)" />
+            <button type="button" class="btn-success" id="connectByKeyBtn" onclick="sendConnectByKey()" style="white-space:nowrap;">Connect Directly</button>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-top:8px;">
+          <strong>By Key (Any Network):</strong> Enter the other PC's bold red 9-digit key above and click <em>Connect Directly</em> (for different networks, enable <em>Public Internet Link</em> on the receiving PC first). &nbsp;|&nbsp;
+          <strong>Same Wi-Fi:</strong> Click <em>List Connected Wi-Fi Devices</em> to connect from the live device list.
+        </div>
+
+        <!-- Scanned Wi-Fi Network Devices Panel -->
+        <div id="wifiScanResultsPanel" class="scan-panel hidden">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+            <div>
+              <strong style="font-size:14px;">Connected Devices on Same Wi-Fi Network</strong>
+              <div id="wifiScanMeta" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
+            </div>
+            <button type="button" class="btn-outline btn-sm" onclick="scanWifiNetwork()" id="rescanWifiBtn">
+              Refresh Device List
+            </button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User Name / PC</th>
+                  <th>Dashboard Status &amp; Role</th>
+                  <th>Wi-Fi IP : Port</th>
+                  <th>MAC / Source</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="wifiScanDevicesBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="margin-top:16px;">
+          <label>Auto-Discovered Dashboard PCs on Same Wi-Fi</label>
+          <div id="discoveredPeersList" class="peer-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- ROLE 3: STUDENT SELF-SERVICE PORTAL                          -->
+    <!-- ============================================================ -->
+    <div id="studentSection" class="hidden">
+      <!-- Full-Width Scrollable Equipment Photo Tray -->
+      <section class="card" id="equipmentPhotoTrayCard">
+        <div class="card-header">
+          <div>
+            <h3>Lab Equipment Gallery</h3>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+              Scroll with the <strong>Left / Right arrows</strong> (or keyboard <code>←</code> / <code>→</code> keys) and click any available equipment to select it.
+            </div>
+          </div>
+          <span class="badge badge-connected" id="equipmentCountBadge">0 Equipments</span>
+        </div>
+        <div class="tray-shell">
+          <button type="button" class="tray-arrow-btn" onclick="scrollEquipmentTray(-1)" aria-label="Scroll Left" title="Scroll Left (←)">&#8249;</button>
+          <div id="equipmentPhotoTray" class="equipment-tray" tabindex="0"></div>
+          <button type="button" class="tray-arrow-btn" onclick="scrollEquipmentTray(1)" aria-label="Scroll Right" title="Scroll Right (→)">&#8250;</button>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <!-- Left: Student Apply Form -->
+        <section class="card">
+          <div class="card-header">
+            <h3>Apply for Lab Utility Permission</h3>
+            <span class="badge badge-pending">Student Portal</span>
+          </div>
+
+          <form id="studentRequestForm">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="stPersonName">Name of Person <span class="req">*</span></label>
+                <input type="text" id="stPersonName" required />
+              </div>
+              <div class="form-group">
+                <label for="stRollNumber">Roll Number <span class="req">*</span></label>
+                <input type="text" id="stRollNumber" required />
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="stMobileNumber">Mobile Number <span class="req">*</span></label>
+                <input type="text" id="stMobileNumber" required />
+              </div>
+              <div class="form-group">
+                <label for="stDepartment">Department <span class="req">*</span></label>
+                <input type="text" id="stDepartment" placeholder="e.g. Electrical Engineering" required />
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="stAdvisorName">Advisor Working Under <span class="req">*</span></label>
+                <input type="text" id="stAdvisorName" placeholder="e.g. Dr. R. Sharma" required />
+              </div>
+              <div class="form-group">
+                <label for="stUtility">Select Equipment <span class="req">*</span></label>
+                <select id="stUtility" onchange="onStudentEquipmentChange()" required>
+                  <option value="">-- Select Equipment --</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group" id="stRemarksGroup">
+              <label for="stRemarks" id="stRemarksLabel">Remarks <span class="opt">(optional — required if Others is selected)</span></label>
+              <input type="text" id="stRemarks" placeholder="Specify equipment name if Others is selected, or add notes" />
+            </div>
+
+            <div class="form-group">
+              <label>Booking Start Time <span class="req">*</span> <span class="opt">(Equipment remains booked from this time until released by Lab Technician)</span></label>
+              <input type="hidden" id="stStartTime" value="" />
+              <div id="stStartTimeGrid" class="start-time-grid"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="stPurpose">Purpose <span class="req">*</span></label>
+              <textarea id="stPurpose" rows="3" placeholder="Explain what you need the lab utility for..." required></textarea>
+            </div>
+
+            <button type="submit" class="btn-primary btn-full" id="studentSubmitBtn">Book Equipment &amp; Submit Request</button>
+          </form>
+        </section>
+
+        <!-- Right: Student's Own Request Status -->
+        <section class="card">
+          <div class="card-header">
+            <h3>My Submitted Requests</h3>
+            <span class="badge badge-approved" id="studentCountsBadge">0 Requests</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Request</th>
+                  <th>Equipment &amp; Start Time</th>
+                  <th>Purpose</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="studentRequestsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- ROLE 1: LAB TECHNICIAN INTERFACE                             -->
+    <!-- ============================================================ -->
+    <div id="technicianSection" class="hidden">
+      <!-- First-Level Approval Queue (Student Requests -> Forward to Advisor) -->
+      <section class="card" id="techFirstLevelCard">
+        <div class="card-header">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h3>First-Level Approval (Student Requests)</h3>
+            <span class="badge badge-pending" id="techPendingReviewBadge">0 Awaiting Approval</span>
+          </div>
+          <span style="font-size:12px;color:var(--muted);">
+            Approve a student request here to forward it to the Thesis Advisor for final approval.
+          </span>
+        </div>
+        <div id="techFirstLevelList"></div>
+      </section>
+
+      <!-- Active Equipment Bookings Intimation & Release Panel -->
+      <section class="card" id="techBookingsCard">
+        <div class="card-header">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h3>Active Equipment Slot Bookings</h3>
+            <span class="badge badge-pending" id="techActiveBookingsBadge">0 Active</span>
+          </div>
+          <span style="font-size:12px;color:var(--muted);">
+            Booked equipment stays locked until you click <strong>Close / Make Available</strong>.
+          </span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Equipment</th>
+                <th>Start Time</th>
+                <th>Booked By</th>
+                <th>Booked At</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="techActiveBookingsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="grid-2">
+
+      <!-- Left: New Utility Permission Request Form -->
+      <section class="card">
+        <div class="card-header">
+          <h3>New Utility Permission Request</h3>
+          <span class="badge badge-pending">Lab Technician</span>
+        </div>
+
+        <div id="techConnNotice" class="error-msg hidden" style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);padding:10px 12px;border-radius:8px;">
+          Connect to the Thesis Advisor PC above before sending a permission request.
+        </div>
+
+        <form id="utilityRequestForm">
+          <div class="form-group">
+            <label for="reqPersonName">Name of Person <span class="req">*</span></label>
+            <input type="text" id="reqPersonName" placeholder="Full name of student / researcher" required />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="reqRollNumber">Roll Number <span class="req">*</span></label>
+              <input type="text" id="reqRollNumber" placeholder="e.g. 24MT1042" required />
+            </div>
+            <div class="form-group">
+              <label for="reqMobileNumber">Mobile Number <span class="req">*</span></label>
+              <input type="tel" id="reqMobileNumber" placeholder="e.g. 9876543210" required />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="reqAdvisorName">Advisor Working Under <span class="req">*</span></label>
+              <input type="text" id="reqAdvisorName" placeholder="e.g. Dr. R. Sharma" required />
+            </div>
+            <div class="form-group">
+              <label for="reqDepartment">Department <span class="req">*</span></label>
+              <input type="text" id="reqDepartment" placeholder="e.g. Electrical Engineering" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="reqPurpose">Purpose <span class="req">*</span></label>
+            <textarea id="reqPurpose" placeholder="Describe the experiment, thesis task, or reason for utility access" required></textarea>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="reqUtility">Utility / Equipment <span class="opt">(Optional)</span></label>
+              <input type="text" id="reqUtility" list="utilityPresets" placeholder="Select or type utility" />
+              <datalist id="utilityPresets">
+                <option value="3D Printer"></option>
+                <option value="Digital Oscilloscope"></option>
+                <option value="Soldering & Rework Station"></option>
+                <option value="GPU / High-Spec Workstation"></option>
+                <option value="Laser Cutter / CNC"></option>
+                <option value="Power Supply & Function Generator"></option>
+                <option value="General Laboratory Access"></option>
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label for="reqScheduleWhen">When to Use <span class="opt">(Optional)</span></label>
+              <input type="text" id="reqScheduleWhen" placeholder="e.g. Today 2:00 PM - 5:00 PM" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="reqRemarks">Additional Remarks <span class="opt">(Optional)</span></label>
+            <input type="text" id="reqRemarks" placeholder="Department, Consumables, or Special Notes" />
+          </div>
+
+          <button type="submit" class="btn-primary btn-full" id="submitRequestBtn">
+            Send Permission Request to Thesis Advisor
+          </button>
+        </form>
+      </section>
+
+      <!-- Right: Technician Requests & Local CSV Ledger -->
+      <section class="card">
+        <div class="card-header">
+          <h3>Requests &amp; Local Approved CSV</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-success btn-sm" onclick="exportCsv()">
+              Export Approved CSV
+            </button>
+            <button type="button" class="btn-danger btn-sm" onclick="clearRequestsAndCsv()">
+              Clear Requests &amp; CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="csv-box">
+          <div>
+            <div style="color:var(--muted);margin-bottom:2px;">Auto-Saved CSV on Lab Technician PC:</div>
+            <div class="csv-path" id="techCsvPath">-</div>
+          </div>
+          <span class="badge badge-approved" id="techCsvStatusBadge">0 Approved Saved</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Person &amp; Roll</th>
+                <th>Mobile</th>
+                <th>Utility &amp; Schedule</th>
+                <th>Purpose</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="techRequestsBody"></tbody>
+          </table>
+        </div>
+      </section>
+      </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- ROLE 2: THESIS ADVISOR (LAB ADVISOR) INTERFACE               -->
+    <!-- ============================================================ -->
+    <div id="advisorSection" class="hidden">
+
+      <!-- Pending Approvals -->
+      <section class="card">
+        <div class="card-header">
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+            <h3>Pending Utility Requests (Thesis Advisor Approval)</h3>
+            <div class="kpi-row">
+              <span class="kpi-pill">Pending: <strong id="advPendingCount" style="color:#b45309;">0</strong></span>
+              <span class="kpi-pill">Approved: <strong id="advApprovedCount" style="color:#047857;">0</strong></span>
+              <span class="kpi-pill">Rejected: <strong id="advRejectedCount" style="color:#b91c1c;">0</strong></span>
+            </div>
+          </div>
+          <button type="button" class="btn-success btn-sm" onclick="exportCsv()">
+            Export Approved CSV
+          </button>
+        </div>
+
+        <div id="advisorPendingList"></div>
+      </section>
+
+      <!-- Advisor History Table -->
+      <section class="card">
+        <div class="card-header">
+          <h3>Processed Decisions History</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-outline btn-sm" onclick="exportCsv()">
+              Download Synced CSV
+            </button>
+            <button type="button" class="btn-danger btn-sm" onclick="clearRequestsAndCsv()">
+              Clear Requests &amp; CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Request ID</th>
+                <th>Person &amp; Roll No.</th>
+                <th>Mobile</th>
+                <th>Utility / When</th>
+                <th>Purpose</th>
+                <th>Decision &amp; Note</th>
+              </tr>
+            </thead>
+            <tbody id="advisorHistoryBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastBox" class="toast hidden"></div>
+
+  <script>
+    let authToken = sessionStorage.getItem("lab_dash_token") || "";
+    let currentState = null;
+    let pollTimer = null;
+    let toastTimer = null;
+    const htmlCache = {};
+
+    function setHtmlIfChanged(el, key, html) {
+      if (htmlCache[key] !== html) {
+        htmlCache[key] = html;
+        el.innerHTML = html;
+      }
+    }
+
+    function esc(val) {
+      const s = String(val ?? "");
+      return s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(msg, type = "info") {
+      const el = document.getElementById("toastBox");
+      el.textContent = msg;
+      el.className = "toast " + type;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 4200);
+    }
+
+    async function apiCall(path, method = "GET", body = null) {
+      const headers = { "Accept": "application/json" };
+      if (authToken) headers["X-Auth-Token"] = authToken;
+      if (body !== null) headers["Content-Type"] = "application/json";
+
+      const resp = await fetch(path, {
+        method,
+        headers,
+        body: body !== null ? JSON.stringify(body) : null,
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (resp.status === 401 && path !== "/api/login" && path !== "/api/register") {
+        handleLoggedOut();
+        throw new Error("Session expired. Please sign in again.");
+      }
+      if (!resp.ok || data.ok === false) {
+        throw new Error(data.error || `Request failed (${resp.status})`);
+      }
+      return data;
+    }
+
+    function handleLoggedOut() {
+      authToken = "";
+      studentProfilePrefilled = false;
+      sessionStorage.removeItem("lab_dash_token");
+      clearInterval(pollTimer);
+      pollTimer = null;
+      document.getElementById("studentRequestForm")?.reset();
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("loginView").classList.remove("hidden");
+    }
+
+    let isRegisterMode = false;
+    let studentProfilePrefilled = false;
+
+    function toggleAuthMode(forceRegister = null) {
+      isRegisterMode = forceRegister === null ? !isRegisterMode : Boolean(forceRegister);
+      document.getElementById("loginError").classList.add("hidden");
+      document.getElementById("loginForm").classList.toggle("hidden", isRegisterMode);
+      document.getElementById("registerForm").classList.toggle("hidden", !isRegisterMode);
+      document.getElementById("authHeading").textContent = isRegisterMode
+        ? "Register Student Account"
+        : "Lab Utility Dashboard";
+      document.getElementById("authSub").textContent = isRegisterMode
+        ? "Create a simple student account to submit lab utility requests from anywhere."
+        : "Sign in as Lab Technician, Thesis Advisor, or Student.";
+      document.getElementById("authSwitchPrompt").textContent = isRegisterMode
+        ? "Already have an account?"
+        : "New student applying for lab utility?";
+      document.getElementById("toggleAuthModeBtn").textContent = isRegisterMode
+        ? "Back to Sign In"
+        : "Register New User";
+      if (isRegisterMode) {
+        document.getElementById("regFullName")?.focus();
+      } else {
+        document.getElementById("loginUsername")?.focus();
+      }
+    }
+
+    document.getElementById("toggleAuthModeBtn").addEventListener("click", () => {
+      toggleAuthMode();
+    });
+
+    // Register New Student Handler (Amrita Email + Name + Password)
+    document.getElementById("registerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("loginError");
+      errEl.classList.add("hidden");
+      const btn = document.getElementById("registerBtn");
+      btn.disabled = true;
+      btn.textContent = "Registering...";
+      try {
+        const res = await apiCall("/api/register", "POST", {
+          full_name: document.getElementById("regFullName").value.trim(),
+          email: document.getElementById("regEmail").value.trim(),
+          password: document.getElementById("regPassword").value,
+          confirm_password: document.getElementById("regConfirm").value,
+        });
+        authToken = res.token;
+        studentProfilePrefilled = false;
+        sessionStorage.setItem("lab_dash_token", authToken);
+        document.getElementById("registerForm").reset();
+        toggleAuthMode(false);
+        enterDashboard(res.state);
+        showToast(`Welcome, ${res.user?.full_name || "Student"}! Account registered.`, "success");
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Register New User";
+      }
+    });
+
+    let selectedStartTime = "";
+
+    function scrollEquipmentTray(direction) {
+      const tray = document.getElementById("equipmentPhotoTray");
+      if (!tray) return;
+      tray.scrollBy({ left: direction * 230, behavior: "smooth" });
+    }
+
+    // Keyboard Left/Right arrow scrolling for Equipment Photo Tray
+    document.addEventListener("keydown", (e) => {
+      const studentSec = document.getElementById("studentSection");
+      if (!studentSec || studentSec.classList.contains("hidden")) return;
+      const tag = (document.activeElement?.tagName || "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "ArrowRight") {
+        scrollEquipmentTray(1);
+      } else if (e.key === "ArrowLeft") {
+        scrollEquipmentTray(-1);
+      }
+    });
+
+    function selectEquipmentFromTray(eqName, isBooked) {
+      if (isBooked) {
+        showToast(`"${eqName}" is currently booked until released by the Lab Technician.`, "error");
+        return;
+      }
+      const sel = document.getElementById("stUtility");
+      if (sel) {
+        sel.value = eqName;
+        onStudentEquipmentChange();
+      }
+      renderStudentEquipmentTray(currentState?.equipment_list || []);
+    }
+
+    function onStudentEquipmentChange() {
+      const sel = document.getElementById("stUtility");
+      const remarksEl = document.getElementById("stRemarks");
+      const remarksLbl = document.getElementById("stRemarksLabel");
+      const isOthers = sel && sel.value === "Others";
+      if (remarksEl) {
+        remarksEl.required = Boolean(isOthers);
+        remarksEl.placeholder = isOthers
+          ? "Please specify the equipment you need (required for Others)"
+          : "Optional remarks or notes";
+      }
+      if (remarksLbl) {
+        remarksLbl.innerHTML = isOthers
+          ? 'Specify Equipment / Remarks <span class="req">*</span>'
+          : 'Remarks <span class="opt">(optional — required if Others is selected)</span>';
+      }
+      if (currentState?.equipment_list) {
+        renderStudentEquipmentTray(currentState.equipment_list);
+      }
+    }
+
+    function selectStartTime(label) {
+      selectedStartTime = label;
+      const hiddenEl = document.getElementById("stStartTime");
+      if (hiddenEl) hiddenEl.value = label;
+      renderStartTimeGrid(currentState?.start_time_options || []);
+    }
+
+    function renderStartTimeGrid(options) {
+      const grid = document.getElementById("stStartTimeGrid");
+      if (!grid) return;
+      const html = options.map(opt => `
+        <button type="button" class="start-time-pill ${selectedStartTime === opt ? 'active' : ''}" onclick="selectStartTime('${esc(opt)}')">
+          ${esc(opt)}
+        </button>
+      `).join("");
+      setHtmlIfChanged(grid, "start_time_grid", html);
+    }
+
+    function renderStudentEquipmentTray(items) {
+      const tray = document.getElementById("equipmentPhotoTray");
+      const badge = document.getElementById("equipmentCountBadge");
+      const sel = document.getElementById("stUtility");
+      if (badge) {
+        const avail = items.filter(x => !x.booked).length;
+        badge.textContent = `${avail} Available / ${items.length} Total`;
+      }
+      const currentVal = sel ? sel.value : "";
+
+      if (tray) {
+        if (!items || items.length === 0) {
+          setHtmlIfChanged(tray, "eq_tray", `<div class="empty-state" style="width:100%;">No equipment photos found in Equipments folder.</div>`);
+        } else {
+          const cardsHtml = items.map(eq => {
+            const isSel = currentVal && currentVal.toLowerCase() === eq.name.toLowerCase();
+            const bkLabel = eq.booked
+              ? `Booked (Since ${eq.booking?.start_time || "—"})`
+              : "Available";
+            return `
+              <div class="eq-card ${eq.booked ? 'booked' : ''} ${isSel ? 'selected' : ''}"
+                   data-eq-name="${esc(eq.name)}"
+                   data-eq-booked="${eq.booked ? '1' : '0'}"
+                   onclick="selectEquipmentFromTray(this.dataset.eqName, this.dataset.eqBooked === '1')">
+                <img class="eq-card-img" src="${esc(eq.image_url)}" alt="${esc(eq.name)}" loading="lazy" />
+                <div class="eq-card-body">
+                  <div class="eq-card-name">${esc(eq.name)}</div>
+                  <span class="badge ${eq.booked ? 'badge-rejected' : 'badge-connected'}" style="width:fit-content;font-size:11px;">
+                    ${esc(bkLabel)}
+                  </span>
+                </div>
+              </div>
+            `;
+          }).join("");
+          setHtmlIfChanged(tray, "eq_tray", cardsHtml);
+        }
+      }
+
+      if (sel) {
+        const optsSig = JSON.stringify(items.map(i => [i.name, i.booked, i.booking?.start_time || ""]));
+        if (htmlCache["st_utility_opts_sig"] !== optsSig) {
+          htmlCache["st_utility_opts_sig"] = optsSig;
+          const prev = sel.value;
+          const optsHtml = [
+            `<option value="">-- Select Equipment --</option>`,
+            ...items.map(eq =>
+              `<option value="${esc(eq.name)}" ${eq.booked ? "disabled" : ""}>${esc(eq.name)}${eq.booked ? ` (Booked since ${esc(eq.booking?.start_time || "")})` : ""}</option>`
+            ),
+            `<option value="Others">Others (Specify in Remarks)</option>`,
+          ].join("");
+          sel.innerHTML = optsHtml;
+          if (prev) sel.value = prev;
+        }
+      }
+    }
+
+    async function closeEquipmentBooking(bookingId) {
+      if (!confirm("Close this booking and make the equipment available for students again?")) return;
+      try {
+        const res = await apiCall("/api/slots/close", "POST", { booking_id: bookingId });
+        renderState(res.state);
+        showToast("Equipment slot closed — equipment is now available for booking.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function reviewStudentRequest(requestCode, action) {
+      try {
+        const res = await apiCall("/api/requests/tech-review", "POST", {
+          request_code: requestCode,
+          action,
+        });
+        renderState(res.state);
+        showToast(
+          action === "approve"
+            ? `Approved ${requestCode} (1st Level) & forwarded to Thesis Advisor!`
+            : `Rejected ${requestCode} and released equipment slot.`,
+          action === "approve" ? "success" : "info"
+        );
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    // Student Request Form Handler
+    document.getElementById("studentRequestForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const startTime = document.getElementById("stStartTime").value.trim();
+      if (!startTime) {
+        showToast("Please select a Booking Start Time (1 AM - 8 PM).", "error");
+        return;
+      }
+      const utilityVal = document.getElementById("stUtility").value.trim();
+      if (!utilityVal) {
+        showToast("Please select an equipment from the dropdown (or choose Others).", "error");
+        return;
+      }
+      const btn = document.getElementById("studentSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Submitting...";
+      try {
+        const res = await apiCall("/api/requests/create", "POST", {
+          person_name: document.getElementById("stPersonName").value.trim(),
+          roll_number: document.getElementById("stRollNumber").value.trim(),
+          mobile_number: document.getElementById("stMobileNumber").value.trim(),
+          advisor_name: document.getElementById("stAdvisorName").value.trim(),
+          department: document.getElementById("stDepartment").value.trim(),
+          utility: utilityVal,
+          start_time: startTime,
+          purpose: document.getElementById("stPurpose").value.trim(),
+          remarks: document.getElementById("stRemarks").value.trim(),
+        });
+        document.getElementById("stUtility").value = "";
+        document.getElementById("stPurpose").value = "";
+        document.getElementById("stRemarks").value = "";
+        selectedStartTime = "";
+        document.getElementById("stStartTime").value = "";
+        onStudentEquipmentChange();
+        renderState(res.state);
+        showToast("Equipment booked & request submitted! Lab Technician has been intimated.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Book Equipment & Submit Request";
+      }
+    });
+
+    async function startPublicTunnel() {
+      const btn = document.getElementById("startTunnelBtn");
+      btn.disabled = true;
+      btn.textContent = "Starting Public Link...";
+      try {
+        const res = await apiCall("/api/tunnel/start", "POST", {});
+        renderState(res.state);
+        showToast("Public Student Internet Link is now live!", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Enable Public Internet Link";
+      }
+    }
+
+    async function stopPublicTunnel() {
+      const btn = document.getElementById("stopTunnelBtn");
+      btn.disabled = true;
+      try {
+        const res = await apiCall("/api/tunnel/stop", "POST", {});
+        renderState(res.state);
+        showToast("Public Student Internet Link stopped.", "info");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function copyTunnelUrl() {
+      const url = currentState?.public_tunnel?.url;
+      if (!url) return;
+      navigator.clipboard?.writeText(url);
+      showToast(`Copied public student link: ${url}`, "success");
+    }
+
+    function copyMyConnectKey() {
+      const keyFmt = currentState?.connect_key_formatted || currentState?.connect_key;
+      if (!keyFmt) return;
+      navigator.clipboard?.writeText(keyFmt);
+      showToast(`Copied your Connect Key: ${keyFmt}`, "success");
+    }
+
+    async function sendConnectByKey(overrideKey = null) {
+      const input = document.getElementById("remoteKeyInput");
+      const keyVal = (overrideKey !== null ? overrideKey : input.value).trim();
+      if (!keyVal) {
+        showToast("Enter the 9-digit Connect Key of the other PC.", "error");
+        return;
+      }
+      const btn = document.getElementById("connectByKeyBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Connecting...";
+      }
+      try {
+        const res = await apiCall("/api/connect/by-key", "POST", { connect_key: keyVal });
+        if (overrideKey === null && input) input.value = "";
+        renderState(res.state);
+        showToast(`Connected directly via Key ${keyVal}!`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Connect Directly";
+        }
+      }
+    }
+
+    async function clearRequestsAndCsv() {
+      if (!confirm("Clear all utility requests and delete the local approved CSV file? This will also clear synced requests on the connected PC.")) {
+        return;
+      }
+      try {
+        const res = await apiCall("/api/requests/clear", "POST", {});
+        renderState(res.state);
+        showToast("Cleared all requests and local approved CSV.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    function connectToSavedAdvisor() {
+      const savedKey = currentState?.saved_advisor?.connect_key;
+      if (!savedKey) return;
+      sendConnectByKey(savedKey);
+    }
+
+    async function promoteConnectedAsAdvisor() {
+      const peer = currentState?.connected_peer;
+      if (!peer || !peer.connect_key) {
+        showToast("Connected peer does not have a valid 9-digit Connect Key.", "error");
+        return;
+      }
+      if (!confirm(`Set "${peer.station_name}" (Key: ${peer.connect_key_formatted || peer.connect_key}) as the new saved Thesis Advisor PC?`)) {
+        return;
+      }
+      try {
+        const res = await apiCall("/api/advisor/set", "POST", {
+          connect_key: peer.connect_key,
+          station_name: peer.station_name,
+          peer_id: peer.peer_id,
+        });
+        renderState(res.state);
+        showToast(`Saved "${peer.station_name}" as the new Thesis Advisor PC.`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    // Login Handler
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("loginError");
+      errEl.classList.add("hidden");
+      const username = document.getElementById("loginUsername").value;
+      const password = document.getElementById("loginPassword").value;
+
+      try {
+        const res = await apiCall("/api/login", "POST", { username, password });
+        authToken = res.token;
+        sessionStorage.setItem("lab_dash_token", authToken);
+        document.getElementById("loginPassword").value = "";
+        enterDashboard(res.state);
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+      }
+    });
+
+    async function logout() {
+      try {
+        await apiCall("/api/logout", "POST", {});
+      } catch (_) {}
+      handleLoggedOut();
+    }
+
+    function enterDashboard(initialState) {
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      renderState(initialState);
+      if (!pollTimer) {
+        pollTimer = setInterval(refreshState, 1800);
+      }
+    }
+
+    async function refreshState() {
+      if (!authToken) return;
+      try {
+        const res = await apiCall("/api/state");
+        renderState(res.state);
+      } catch (_) {}
+    }
+
+    // Copy IP:Port helper
+    document.getElementById("myAddressPill").addEventListener("click", () => {
+      if (!currentState) return;
+      navigator.clipboard?.writeText(currentState.primary_address);
+      showToast(`Copied ${currentState.primary_address} to clipboard`, "success");
+    });
+
+    // Rename station / user display name
+    document.getElementById("renameStationBtn").addEventListener("click", async () => {
+      if (!currentState) return;
+      const next = prompt("Enter your display / user name (shown to other PCs on Wi-Fi):", currentState.station_name);
+      if (!next || !next.trim()) return;
+      try {
+        const res = await apiCall("/api/config", "POST", { station_name: next.trim() });
+        renderState(res.state);
+        showToast("Display name updated.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    async function setDeviceUserNameFromBtn(btn) {
+      const aliasKey = btn?.dataset?.aliasKey || "";
+      const currentName = btn?.dataset?.currentName || "";
+      const rawHostname = btn?.dataset?.rawHost || "";
+      if (!aliasKey) return;
+      const hint = rawHostname ? ` (PC: ${rawHostname})` : "";
+      const next = prompt(
+        `Enter user name for this device${hint}.\nLeave blank to reset to automatic name:`,
+        currentName
+      );
+      if (next === null) return;
+      try {
+        const res = await apiCall("/api/network/alias", "POST", {
+          alias_key: aliasKey,
+          user_name: next.trim(),
+        });
+        renderState(res.state);
+        showToast(next.trim() ? `Saved user name "${next.trim()}".` : "Reset to automatic device name.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    function openResetPasswordModal() {
+      const modal = document.getElementById("resetPasswordModal");
+      const errBox = document.getElementById("resetPasswordError");
+      const meta = document.getElementById("resetPasswordAccountMeta");
+      const form = document.getElementById("resetPasswordForm");
+      errBox.classList.add("hidden");
+      form.reset();
+      const uname = currentState?.current_user?.username || (currentState?.role === "advisor" ? "advisor" : "admin");
+      const roleLabel = formatRole(currentState?.role);
+      meta.textContent = `Account: ${uname} (${roleLabel})`;
+      modal.classList.remove("hidden");
+      document.getElementById("rpCurrent").focus();
+    }
+
+    function closeResetPasswordModal() {
+      document.getElementById("resetPasswordModal").classList.add("hidden");
+    }
+
+    document.getElementById("resetPasswordForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("resetPasswordError");
+      errBox.classList.add("hidden");
+      const current_password = document.getElementById("rpCurrent").value;
+      const new_password = document.getElementById("rpNew").value;
+      const confirm_password = document.getElementById("rpConfirm").value;
+      const btn = document.getElementById("rpSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Updating...";
+      try {
+        await apiCall("/api/auth/reset-password", "POST", {
+          current_password,
+          new_password,
+          confirm_password,
+        });
+        closeResetPasswordModal();
+        showToast("Password updated successfully.", "success");
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Update Password";
+      }
+    });
+
+    async function sendConnectToAddress(address) {
+      try {
+        const res = await apiCall("/api/connect/send", "POST", { address });
+        renderState(res.state);
+        showToast(`Connection request sent to ${address}. Waiting for acceptance.`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    function sendManualConnect() {
+      const inp = document.getElementById("manualIpInput");
+      const addr = inp.value.trim();
+      if (!addr) {
+        showToast("Please enter the other PC's Wi-Fi IP address.", "error");
+        return;
+      }
+      sendConnectToAddress(addr);
+    }
+
+    async function respondConnection(requestId, action) {
+      try {
+        const res = await apiCall("/api/connect/respond", "POST", { request_id: requestId, action });
+        renderState(res.state);
+        showToast(
+          action === "accept" ? "Wi-Fi PC connection accepted!" : "Connection request declined.",
+          action === "accept" ? "success" : "info"
+        );
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function disconnectPeer() {
+      try {
+        const res = await apiCall("/api/connect/disconnect", "POST", {});
+        renderState(res.state);
+        showToast("Disconnected from peer PC.", "info");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    let isScanningWifi = false;
+    async function scanWifiNetwork() {
+      if (isScanningWifi) return;
+      isScanningWifi = true;
+      const btn = document.getElementById("scanWifiDevicesBtn");
+      const rescanBtn = document.getElementById("rescanWifiBtn");
+      const panel = document.getElementById("wifiScanResultsPanel");
+      panel.classList.remove("hidden");
+
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Scanning Wi-Fi Subnet...";
+      }
+      if (rescanBtn) {
+        rescanBtn.disabled = true;
+        rescanBtn.textContent = "Scanning...";
+      }
+      document.getElementById("wifiScanMeta").textContent =
+        "Actively probing connected devices on your Wi-Fi IP subnet...";
+
+      try {
+        const res = await apiCall("/api/network/scan", "POST", {});
+        renderState(res.state);
+        const sc = res.scan;
+        showToast(
+          `Found ${sc.dashboard_count} open dashboard(s) and ${sc.other_device_count} other Wi-Fi device(s).`,
+          sc.dashboard_count > 0 ? "success" : "info"
+        );
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        isScanningWifi = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "List Connected Wi-Fi Devices";
+        }
+        if (rescanBtn) {
+          rescanBtn.disabled = false;
+          rescanBtn.textContent = "Refresh Device List";
+        }
+      }
+    }
+
+    // Submit Utility Permission Request (Lab Technician)
+    document.getElementById("utilityRequestForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        person_name: document.getElementById("reqPersonName").value.trim(),
+        roll_number: document.getElementById("reqRollNumber").value.trim(),
+        mobile_number: document.getElementById("reqMobileNumber").value.trim(),
+        advisor_name: document.getElementById("reqAdvisorName").value.trim(),
+        department: document.getElementById("reqDepartment").value.trim(),
+        purpose: document.getElementById("reqPurpose").value.trim(),
+        utility: document.getElementById("reqUtility").value.trim(),
+        schedule_when: document.getElementById("reqScheduleWhen").value.trim(),
+        remarks: document.getElementById("reqRemarks").value.trim(),
+      };
+
+      try {
+        const res = await apiCall("/api/requests/create", "POST", payload);
+        document.getElementById("utilityRequestForm").reset();
+        renderState(res.state);
+        showToast(`Request ${res.request.request_code} sent to Thesis Advisor!`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    // Decide Utility Permission Request (Thesis Advisor)
+    async function decideRequest(requestCode, decision) {
+      const noteInput = document.getElementById(`note_${requestCode}`);
+      const advisor_note = noteInput ? noteInput.value.trim() : "";
+      try {
+        const res = await apiCall("/api/requests/decide", "POST", {
+          request_code: requestCode,
+          decision,
+          advisor_note,
+        });
+        renderState(res.state);
+        showToast(
+          decision === "APPROVED"
+            ? `Approved ${requestCode}! Saved to Lab Technician CSV.`
+            : `Rejected ${requestCode}.`,
+          decision === "APPROVED" ? "success" : "info"
+        );
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    function exportCsv() {
+      if (!authToken) return;
+      window.location.href = `/api/csv/export?token=${encodeURIComponent(authToken)}`;
+    }
+
+    function formatRole(r) {
+      if (r === "advisor") return "Thesis Advisor";
+      if (r === "student") return "Student";
+      return "Lab Technician";
+    }
+
+    function statusBadgeHtml(status) {
+      if (status === "APPROVED") return `<span class="badge badge-approved">APPROVED</span>`;
+      if (status === "REJECTED") return `<span class="badge badge-rejected">REJECTED</span>`;
+      if (status === "PENDING_TECH") return `<span class="badge badge-pending">AWAITING LAB TECH</span>`;
+      return `<span class="badge badge-pending">PENDING ADVISOR</span>`;
+    }
+
+    // Render UI from state
+    function renderState(st) {
+      currentState = st;
+      const isStudent = st.role === "student";
+
+      // Role-Locked Account Badge
+      const roleBadge = document.getElementById("activeRoleBadge");
+      if (roleBadge) {
+        const uname = st.current_user?.username ? ` (${st.current_user.username})` : "";
+        roleBadge.textContent = `${formatRole(st.role)}${uname}`;
+        roleBadge.className = `role-pill-locked ${
+          isStudent ? "role-pill-student" : (st.role === "advisor" ? "role-pill-adv" : "role-pill-tech")
+        }`;
+      }
+
+      document.getElementById("staffTopbarMeta").classList.toggle("hidden", isStudent || Boolean(st.cloud_mode));
+      document.getElementById("studentTopbarMeta").classList.toggle("hidden", !isStudent);
+      document.getElementById("publicTunnelCard").classList.toggle("hidden", isStudent || Boolean(st.cloud_mode));
+      document.getElementById("wifiConnectionCard").classList.toggle("hidden", isStudent || Boolean(st.cloud_mode));
+
+      const techSec = document.getElementById("technicianSection");
+      const advSec = document.getElementById("advisorSection");
+      const studentSec = document.getElementById("studentSection");
+
+      if (isStudent) {
+        techSec.classList.add("hidden");
+        advSec.classList.add("hidden");
+        studentSec.classList.remove("hidden");
+        renderStudentView(st);
+        return;
+      }
+
+      studentSec.classList.add("hidden");
+      document.getElementById("stationNameDisplay").textContent = st.station_name;
+      document.getElementById("myAddressPill").textContent = st.primary_address;
+
+      // Render Public Tunnel Card (Staff View)
+      const tun = st.public_tunnel || {};
+      const tunBadge = document.getElementById("tunnelStatusBadge");
+      const tunRow = document.getElementById("tunnelLinkRow");
+      const tunAnchor = document.getElementById("tunnelUrlAnchor");
+      const startTunBtn = document.getElementById("startTunnelBtn");
+      const stopTunBtn = document.getElementById("stopTunnelBtn");
+      const tunHelp = document.getElementById("tunnelHelpText");
+      if (tun.active && tun.url) {
+        tunBadge.className = "badge badge-connected";
+        tunBadge.textContent = `Live (${tun.provider || "HTTPS"})`;
+        tunRow.classList.remove("hidden");
+        tunAnchor.href = tun.url;
+        tunAnchor.textContent = tun.url;
+        startTunBtn.classList.add("hidden");
+        stopTunBtn.classList.remove("hidden");
+        tunHelp.textContent = "Share this link with students. They can register and apply from any Wi-Fi or mobile data while this dashboard is open.";
+      } else {
+        tunBadge.className = "badge badge-disconnected";
+        tunBadge.textContent = tun.status === "error" ? "Link Error" : "Offline (LAN Only)";
+        tunRow.classList.add("hidden");
+        startTunBtn.classList.remove("hidden");
+        stopTunBtn.classList.add("hidden");
+        tunHelp.textContent = tun.error
+          ? `Tunnel error: ${tun.error}`
+          : "Enable a public HTTPS link so students can register and apply from any Wi-Fi or mobile internet.";
+      }
+
+      // Incoming Connection Requests Banner
+      const incContainer = document.getElementById("incomingRequestsContainer");
+      if (st.incoming_requests && st.incoming_requests.length > 0) {
+        setHtmlIfChanged(incContainer, "incoming", st.incoming_requests.map(req => `
+          <div class="incoming-banner">
+            <div>
+              <div style="font-weight:700;font-size:15px;color:#b45309;">
+                Incoming Wi-Fi Connection Request
+              </div>
+              <div style="font-size:13.5px;margin-top:2px;">
+                <strong>${esc(req.station_name)}</strong> (${esc(formatRole(req.role))}) at
+                <code>${esc(req.peer_ip)}:${esc(req.peer_port)}</code> wants to connect with this PC.
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;">
+              <button type="button" class="btn-success btn-sm" onclick="respondConnection('${esc(req.request_id)}', 'accept')">
+                Accept Connection
+              </button>
+              <button type="button" class="btn-outline btn-sm" onclick="respondConnection('${esc(req.request_id)}', 'decline')">
+                Decline
+              </button>
+            </div>
+          </div>
+        `).join(""));
+      } else {
+        setHtmlIfChanged(incContainer, "incoming", "");
+      }
+
+      // Peer Connection Panel
+      const myKeyPill = document.getElementById("myConnectKeyPill");
+      if (myKeyPill && st.connect_key_formatted) {
+        myKeyPill.textContent = `KEY: ${st.connect_key_formatted}`;
+      }
+
+      // Saved Thesis Advisor Bar (Lab Technician only, shown when not already connected to them)
+      const savedAdvBar = document.getElementById("savedAdvisorBar");
+      if (savedAdvBar) {
+        if (st.role === "technician" && st.saved_advisor && !st.connected_peer) {
+          savedAdvBar.classList.remove("hidden");
+          document.getElementById("savedAdvisorLabel").textContent = st.saved_advisor.station_name || "Thesis Advisor";
+          document.getElementById("savedAdvisorKeyPill").textContent = st.saved_advisor.connect_key_formatted;
+        } else {
+          savedAdvBar.classList.add("hidden");
+        }
+      }
+
+      const connBadge = document.getElementById("connStatusBadge");
+      const peerBox = document.getElementById("connectedPeerBox");
+      const peerActions = document.getElementById("connectedPeerActions");
+      const scanTopBtn = document.getElementById("scanWifiDevicesBtn");
+      const connectControls = document.getElementById("connectControlsBox");
+      const outgoingBox = document.getElementById("outgoingStatusBox");
+
+      if (st.connected_peer) {
+        connBadge.className = "badge badge-connected";
+        connBadge.innerHTML = `<span class="dot"></span> Connected`;
+        peerBox.classList.remove("hidden");
+        peerActions.classList.remove("hidden");
+        if (scanTopBtn) scanTopBtn.classList.add("hidden");
+        connectControls.classList.add("hidden");
+
+        const effectiveAccess = st.connected_peer.peer_access || st.connected_peer.role;
+        const isUnverifiedUser = st.role === "technician" && effectiveAccess === "user";
+        document.getElementById("peerSummaryTitle").textContent =
+          isUnverifiedUser
+            ? `${st.connected_peer.station_name} (Connected as User)`
+            : `${st.connected_peer.station_name} (${formatRole(st.connected_peer.role)})`;
+
+        const accessBadge = document.getElementById("peerAccessBadge");
+        const promoteBtn = document.getElementById("promoteAdvisorBtn");
+        if (accessBadge) {
+          accessBadge.classList.remove("hidden");
+          if (isUnverifiedUser) {
+            accessBadge.className = "badge badge-pending";
+            accessBadge.textContent = "User (Not Saved Thesis Advisor)";
+          } else {
+            accessBadge.className = "badge badge-approved";
+            accessBadge.textContent = formatRole(st.connected_peer.role);
+          }
+        }
+        if (promoteBtn) {
+          promoteBtn.classList.toggle("hidden", !(isUnverifiedUser && st.connected_peer.connect_key));
+        }
+
+        const keyTag = st.connected_peer.connect_key_formatted ? `Key: ${st.connected_peer.connect_key_formatted} • ` : "";
+        const netTag = st.connected_peer.is_cross_network
+          ? `Cross-Network HTTPS (${st.connected_peer.peer_url})`
+          : `Wi-Fi Peer: ${st.connected_peer.ip}:${st.connected_peer.port}`;
+        document.getElementById("peerSummaryMeta").textContent =
+          `${keyTag}${netTag} • Last Sync: ${st.connected_peer.last_seen}`;
+
+        const onlineBadge = document.getElementById("peerOnlineBadge");
+        if (st.connected_peer.online) {
+          onlineBadge.className = "badge badge-online-solid";
+          onlineBadge.innerHTML = `<span class="dot"></span> ${st.connected_peer.is_cross_network ? "Online (Cross-Network)" : "Online on Wi-Fi"}`;
+        } else {
+          onlineBadge.className = "badge badge-pending";
+          onlineBadge.textContent = "Reconnecting...";
+        }
+      } else {
+        connBadge.className = "badge badge-disconnected";
+        connBadge.innerHTML = `<span class="dot"></span> Not Connected`;
+        peerBox.classList.add("hidden");
+        peerActions.classList.add("hidden");
+        if (scanTopBtn) scanTopBtn.classList.remove("hidden");
+        connectControls.classList.remove("hidden");
+
+        // Render Scanned Wi-Fi Devices Panel if a scan has been performed
+        const scanPanel = document.getElementById("wifiScanResultsPanel");
+        if (st.last_network_scan) {
+          scanPanel.classList.remove("hidden");
+          const sc = st.last_network_scan;
+          if (!isScanningWifi) {
+            document.getElementById("wifiScanMeta").textContent =
+              `Subnet: ${sc.subnet} (Your IP: ${sc.primary_ip}) • ${sc.dashboard_count} Open Dashboard(s) • ${sc.other_device_count} Other Wi-Fi Device(s) • Scanned at ${sc.scanned_at}`;
+          }
+          const scanBody = document.getElementById("wifiScanDevicesBody");
+          if (!sc.devices || sc.devices.length === 0) {
+            setHtmlIfChanged(scanBody, "wifi_scan_rows", `
+              <tr><td colspan="5" class="empty-state">No other devices responded on ${esc(sc.subnet)}. Ensure both PCs are on the same Wi-Fi network.</td></tr>
+            `);
+          } else {
+            setHtmlIfChanged(scanBody, "wifi_scan_rows", sc.devices.map(d => {
+              const showRawHost = d.hostname && d.hostname.toLowerCase() !== (d.station_name || "").toLowerCase();
+              const subLabel = d.dashboard_open
+                ? (showRawHost ? `Lab Dashboard Active • PC: ${d.hostname}` : "Lab Dashboard Active")
+                : (d.custom_alias
+                    ? (showRawHost ? `Saved User Name • PC: ${d.hostname}` : "Saved User Name")
+                    : (showRawHost
+                        ? `PC: ${d.hostname} • ${d.name_source || "Wi-Fi Device"}`
+                        : (d.name_source || "Wi-Fi Device")));
+              const subColor = d.dashboard_open
+                ? "#047857"
+                : (d.has_user_name ? "#047857" : (d.has_hostname ? "#1d4ed8" : "var(--muted)"));
+              const safeAliasKey = esc(d.alias_key || "");
+              const safeCurrent = esc(d.custom_alias || (d.has_user_name ? d.station_name : ""));
+              const safeRawHost = esc(d.hostname || d.ip || "");
+              return `
+              <tr class="${d.dashboard_open ? 'scan-row-active' : ''}">
+                <td>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <strong>${esc(d.station_name)}</strong>
+                    ${d.alias_key ? `<button type="button" class="btn-outline btn-sm" style="padding:2px 7px;font-size:11px;line-height:1.3;" data-alias-key="${safeAliasKey}" data-current-name="${safeCurrent}" data-raw-host="${safeRawHost}" onclick="setDeviceUserNameFromBtn(this)">${d.custom_alias ? 'Edit Name' : 'Set Name'}</button>` : ''}
+                  </div>
+                  <div style="font-size:11.5px;color:${subColor};margin-top:2px;">
+                    ${esc(subLabel)}
+                  </div>
+                </td>
+                <td>
+                  ${d.dashboard_open
+                    ? `<span class="badge ${d.is_connected ? 'badge-online-solid' : 'badge-connected'}"><span class="dot"></span> ${d.is_connected ? 'Connected • Online' : 'Dashboard Open • Online'}</span>
+                       <span class="badge badge-connected" style="margin-left:4px;">${esc(formatRole(d.role))}</span>`
+                    : `<span class="badge badge-disconnected">Dashboard Not Open</span>`
+                  }
+                </td>
+                <td style="font-family:Consolas,monospace;">${esc(d.dashboard_open ? d.address : d.ip)}</td>
+                <td style="font-family:Consolas,monospace;font-size:12px;color:var(--muted);">${esc(d.mac || "—")}</td>
+                <td>
+                  ${d.dashboard_open
+                    ? `<button type="button" class="btn-success btn-sm" onclick="sendConnectToAddress('${esc(d.address)}')">
+                         Send Connection Request
+                       </button>`
+                    : `<button type="button" class="btn-outline btn-sm" onclick="sendConnectToAddress('${esc(d.address)}')">
+                         Try Request (:8765)
+                       </button>`
+                  }
+                </td>
+              </tr>
+            `;
+            }).join(""));
+          }
+        }
+
+        if (st.outgoing_request) {
+          outgoingBox.classList.remove("hidden");
+          if (st.outgoing_request.status === "declined") {
+            outgoingBox.textContent = `Connection request to ${st.outgoing_request.target_name} (${st.outgoing_request.target_ip}:${st.outgoing_request.target_port}) was declined.`;
+          } else {
+            outgoingBox.textContent = `Connection request sent to ${st.outgoing_request.target_name} (${st.outgoing_request.target_ip}:${st.outgoing_request.target_port}). Waiting for acceptance on that PC...`;
+          }
+        } else {
+          outgoingBox.classList.add("hidden");
+        }
+
+        // Discovered Peers
+        const peersEl = document.getElementById("discoveredPeersList");
+        if (!st.discovered_peers || st.discovered_peers.length === 0) {
+          setHtmlIfChanged(peersEl, "peers", `
+            <div style="grid-column:1/-1;color:var(--muted);font-size:13px;padding:10px 0;">
+              Scanning Wi-Fi network for active PCs... Make sure the other PC has launched <code>LabUtilityDashboard.exe</code>, or enter its IP address above.
+            </div>`);
+        } else {
+          setHtmlIfChanged(peersEl, "peers", st.discovered_peers.map(p => `
+            <div class="peer-item">
+              <div>
+                <div class="name">${esc(p.station_name)}</div>
+                <div class="sub">${esc(formatRole(p.role))} • ${esc(p.ip)}:${esc(p.port)}</div>
+              </div>
+              <button type="button" class="btn-primary btn-sm" onclick="sendConnectToAddress('${esc(p.ip)}:${esc(p.port)}')">
+                Connect
+              </button>
+            </div>
+          `).join(""));
+        }
+      }
+
+      // Role-specific sections (Staff)
+      if (st.role === "technician") {
+        techSec.classList.remove("hidden");
+        advSec.classList.add("hidden");
+        renderTechnicianView(st);
+      } else {
+        techSec.classList.add("hidden");
+        advSec.classList.remove("hidden");
+        renderAdvisorView(st);
+      }
+    }
+
+    function renderStudentView(st) {
+      const u = st.current_user || {};
+      const summary = [
+        u.full_name || u.username,
+        u.username ? `(${u.username})` : "",
+        u.in_time ? `In-Time: ${u.in_time}` : "",
+      ].filter(Boolean).join(" • ");
+      document.getElementById("studentProfileSummary").textContent = summary || "Student";
+
+      renderStudentEquipmentTray(st.equipment_list || []);
+      renderStartTimeGrid(st.start_time_options || []);
+
+      if (!studentProfilePrefilled && u.username) {
+        if (!document.getElementById("stPersonName").value && u.full_name) {
+          document.getElementById("stPersonName").value = u.full_name;
+        }
+        if (!document.getElementById("stRollNumber").value && u.roll_number) {
+          document.getElementById("stRollNumber").value = u.roll_number;
+        }
+        if (!document.getElementById("stMobileNumber").value && u.mobile_number) {
+          document.getElementById("stMobileNumber").value = u.mobile_number;
+        }
+        studentProfilePrefilled = true;
+      }
+
+      const c = st.counts || { total: 0, approved: 0, pending: 0 };
+      document.getElementById("studentCountsBadge").textContent =
+        `${c.total} Total • ${c.approved} Approved • ${c.pending} Pending`;
+
+      const tbody = document.getElementById("studentRequestsBody");
+      if (!st.utility_requests || st.utility_requests.length === 0) {
+        setHtmlIfChanged(tbody, "student_reqs", `<tr><td colspan="4" class="empty-state">You have not submitted any utility requests yet.</td></tr>`);
+        return;
+      }
+
+      setHtmlIfChanged(tbody, "student_reqs", st.utility_requests.map(r => `
+        <tr>
+          <td>
+            <strong>${esc(r.person_name)}</strong>
+            <div style="font-size:11.5px;color:var(--muted);">${esc(r.department || "")}${r.advisor_name ? ` • Advisor: ${esc(r.advisor_name)}` : ""}</div>
+            <div style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">${esc(r.request_code)}</div>
+            <div style="font-size:11px;color:var(--muted);">${esc(r.created_at)}</div>
+          </td>
+          <td>
+            <div>${r.utility ? esc(r.utility) : '<span style="color:var(--muted)">—</span>'}</div>
+            <div style="font-size:12px;color:var(--muted);">${r.schedule_when ? esc(r.schedule_when) : ''}</div>
+          </td>
+          <td>
+            <div>${esc(r.purpose)}</div>
+            ${r.remarks ? `<div style="font-size:12px;color:var(--muted);margin-top:2px;">Note: ${esc(r.remarks)}</div>` : ''}
+          </td>
+          <td>
+            ${statusBadgeHtml(r.status)}
+            ${r.decided_at ? `<div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(r.decided_at)}</div>` : ''}
+            ${r.advisor_note ? `<div style="font-size:12px;color:#1d4ed8;margin-top:2px;">Advisor: ${esc(r.advisor_note)}</div>` : ''}
+          </td>
+        </tr>
+      `).join(""));
+    }
+
+    function renderTechnicianView(st) {
+      // First-Level Approval Queue (Student requests awaiting Lab Technician approval before forwarding to Advisor)
+      const pendingTech = (st.utility_requests || []).filter(r => r.status === "PENDING_TECH");
+      const flBadge = document.getElementById("techPendingReviewBadge");
+      if (flBadge) {
+        flBadge.textContent = `${pendingTech.length} Awaiting Approval`;
+        flBadge.className = pendingTech.length > 0 ? "badge badge-pending" : "badge badge-connected";
+      }
+      const flList = document.getElementById("techFirstLevelList");
+      if (flList) {
+        if (pendingTech.length === 0) {
+          setHtmlIfChanged(flList, "tech_fl_list", `<div class="empty-state">No student requests awaiting first-level approval.</div>`);
+        } else {
+          setHtmlIfChanged(flList, "tech_fl_list", pendingTech.map(r => `
+            <div class="req-card">
+              <div class="req-card-top">
+                <div>
+                  <div style="font-size:15px;font-weight:700;">
+                    ${esc(r.person_name)}
+                    <span style="font-weight:500;color:#1d4ed8;font-size:13.5px;margin-left:8px;">Roll: ${esc(r.roll_number)}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+                    ${esc(r.request_code)} • Submitted ${esc(r.created_at)} • ${esc(r.department || "—")} • Advisor: ${esc(r.advisor_name || "—")}
+                  </div>
+                </div>
+                <span class="badge badge-pending">1st-Level Review</span>
+              </div>
+              <div class="req-meta-grid">
+                <div><span>Equipment</span><strong>${esc(r.utility || "—")}</strong></div>
+                <div><span>Start Time</span><strong>${esc(r.start_time || r.schedule_when || "—")}</strong></div>
+                <div><span>Mobile</span><strong>${esc(r.mobile_number)}</strong></div>
+                <div><span>Remarks</span><strong>${esc(r.remarks || "—")}</strong></div>
+              </div>
+              <div style="background:#f8fafc;border:1px solid var(--border);padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:13px;">
+                <span style="color:var(--muted);font-size:11.5px;display:block;">Purpose</span>
+                ${esc(r.purpose)}
+              </div>
+              <div class="req-actions">
+                <button type="button" class="btn-success btn-sm" onclick="reviewStudentRequest('${esc(r.request_code)}', 'approve')">
+                  Approve &amp; Forward to Advisor
+                </button>
+                <button type="button" class="btn-danger btn-sm" onclick="reviewStudentRequest('${esc(r.request_code)}', 'reject')">
+                  Reject &amp; Release Slot
+                </button>
+              </div>
+            </div>
+          `).join(""));
+        }
+      }
+
+      // Active Equipment Slot Bookings Intimation & Release Table
+      const bookings = st.active_bookings || [];
+      const bkBadge = document.getElementById("techActiveBookingsBadge");
+      if (bkBadge) {
+        bkBadge.textContent = `${bookings.length} Active Booking(s)`;
+        bkBadge.className = bookings.length > 0 ? "badge badge-pending" : "badge badge-connected";
+      }
+      const bkBody = document.getElementById("techActiveBookingsBody");
+      if (bkBody) {
+        if (bookings.length === 0) {
+          setHtmlIfChanged(bkBody, "tech_bookings", `<tr><td colspan="5" class="empty-state">All lab equipments are currently available for booking.</td></tr>`);
+        } else {
+          setHtmlIfChanged(bkBody, "tech_bookings", bookings.map(b => `
+            <tr class="scan-row-active">
+              <td><strong>${esc(b.equipment_name)}</strong></td>
+              <td><span class="badge badge-pending">From ${esc(b.start_time)}</span></td>
+              <td>
+                <strong>${esc(b.booked_by_name)}</strong>
+                <div style="font-size:11.5px;color:var(--muted);">${esc(b.roll_number || b.booked_by_username)}</div>
+              </td>
+              <td style="font-size:12px;color:var(--muted);">${esc(b.booked_at)}</td>
+              <td>
+                <button type="button" class="btn-success btn-sm" onclick="closeEquipmentBooking('${esc(b.booking_id)}')">
+                  Close / Make Available
+                </button>
+              </td>
+            </tr>
+          `).join(""));
+        }
+      }
+
+      const notice = document.getElementById("techConnNotice");
+      const submitBtn = document.getElementById("submitRequestBtn");
+      if (!st.cloud_mode && !st.connected_peer) {
+        notice.classList.remove("hidden");
+        submitBtn.disabled = true;
+      } else {
+        notice.classList.add("hidden");
+        submitBtn.disabled = false;
+      }
+
+      document.getElementById("techCsvPath").textContent = st.csv_info.path;
+      const csvBadge = document.getElementById("techCsvStatusBadge");
+      csvBadge.textContent = `${st.csv_info.approved_rows} Approved ${st.csv_info.exists ? "(Saved on Disk)" : ""}`;
+
+      const tbody = document.getElementById("techRequestsBody");
+      if (!st.utility_requests || st.utility_requests.length === 0) {
+        setHtmlIfChanged(tbody, "tech_reqs", `<tr><td colspan="5" class="empty-state">No utility requests submitted yet.</td></tr>`);
+        return;
+      }
+
+      setHtmlIfChanged(tbody, "tech_reqs", st.utility_requests.map(r => `
+        <tr>
+          <td>
+            <strong>${esc(r.person_name)}</strong>
+            <div style="font-size:12px;color:var(--muted);">Roll: ${esc(r.roll_number)}${r.department ? ` • ${esc(r.department)}` : ""}</div>
+            ${r.advisor_name ? `<div style="font-size:11.5px;color:var(--muted);">Advisor: ${esc(r.advisor_name)}</div>` : ""}
+            <div style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">${esc(r.request_code)}</div>
+          </td>
+          <td>${esc(r.mobile_number)}</td>
+          <td>
+            <div>${r.utility ? esc(r.utility) : '<span style="color:var(--muted)">—</span>'}</div>
+            <div style="font-size:12px;color:var(--muted);">${r.schedule_when ? esc(r.schedule_when) : ''}</div>
+          </td>
+          <td>
+            <div>${esc(r.purpose)}</div>
+            ${r.remarks ? `<div style="font-size:12px;color:var(--muted);margin-top:2px;">Note: ${esc(r.remarks)}</div>` : ''}
+          </td>
+          <td>
+            ${statusBadgeHtml(r.status)}
+            ${r.decided_at ? `<div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(r.decided_at)}</div>` : ''}
+            ${r.advisor_note ? `<div style="font-size:12px;color:#1d4ed8;margin-top:2px;">Advisor: ${esc(r.advisor_note)}</div>` : ''}
+          </td>
+        </tr>
+      `).join(""));
+    }
+
+    function renderAdvisorView(st) {
+      document.getElementById("advPendingCount").textContent = st.counts.pending;
+      document.getElementById("advApprovedCount").textContent = st.counts.approved;
+      document.getElementById("advRejectedCount").textContent = st.counts.rejected;
+
+      const pending = (st.utility_requests || []).filter(r => r.status === "PENDING");
+      const decided = (st.utility_requests || []).filter(r => r.status !== "PENDING");
+
+      // Preserve any partially typed advisor notes across polling refreshes
+      const draftNotes = {};
+      document.querySelectorAll("[data-note-code]").forEach(inp => {
+        draftNotes[inp.getAttribute("data-note-code")] = inp.value;
+      });
+      const activeId = document.activeElement ? document.activeElement.id : null;
+
+      const pendingContainer = document.getElementById("advisorPendingList");
+      if (pending.length === 0) {
+        setHtmlIfChanged(pendingContainer, "adv_pending", `<div class="empty-state">No pending utility permission requests right now.</div>`);
+      } else {
+        const pendingSig = JSON.stringify(pending.map(r => [r.request_code, r.status]));
+        if (htmlCache["adv_pending_sig"] !== pendingSig) {
+          htmlCache["adv_pending_sig"] = pendingSig;
+          pendingContainer.innerHTML = pending.map(r => `
+            <div class="req-card" data-req-card="${esc(r.request_code)}">
+              <div class="req-card-top">
+                <div>
+                  <div style="font-size:16px;font-weight:700;">
+                    ${esc(r.person_name)}
+                    <span style="font-weight:500;color:#1d4ed8;font-size:14px;margin-left:8px;">Roll: ${esc(r.roll_number)}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">
+                    ${esc(r.request_code)} • Requested at ${esc(r.created_at)} from ${esc(r.technician_station || "Lab Technician PC")}
+                  </div>
+                </div>
+                <span class="badge badge-pending">Awaiting Approval</span>
+              </div>
+
+              <div class="req-meta-grid">
+                <div><span>Mobile Number</span><strong>${esc(r.mobile_number)}</strong></div>
+                <div><span>Advisor Working Under</span><strong>${esc(r.advisor_name || "—")}</strong></div>
+                <div><span>Department</span><strong>${esc(r.department || "—")}</strong></div>
+                <div><span>Utility / Equipment</span><strong>${esc(r.utility || "Not specified")}</strong></div>
+                <div><span>When to Use</span><strong>${esc(r.schedule_when || "Not specified")}</strong></div>
+                <div><span>Additional Remarks</span><strong>${esc(r.remarks || "—")}</strong></div>
+              </div>
+
+              <div style="background:#f8fafc;border:1px solid var(--border);padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:13.5px;color:var(--text);">
+                <span style="color:var(--muted);font-size:12px;display:block;margin-bottom:2px;">Purpose</span>
+                ${esc(r.purpose)}
+              </div>
+
+              <div class="req-actions">
+                <input
+                  type="text"
+                  id="note_${esc(r.request_code)}"
+                  data-note-code="${esc(r.request_code)}"
+                  placeholder="Optional advisor comment / approval note..."
+                  value="${esc(draftNotes[r.request_code] || "")}"
+                />
+                <button type="button" class="btn-success" onclick="decideRequest('${esc(r.request_code)}', 'APPROVED')">
+                  Approve &amp; Save CSV
+                </button>
+                <button type="button" class="btn-danger" onclick="decideRequest('${esc(r.request_code)}', 'REJECTED')">
+                  Reject
+                </button>
+              </div>
+            </div>
+          `).join("");
+          htmlCache["adv_pending"] = pendingContainer.innerHTML;
+        }
+      }
+
+      const histBody = document.getElementById("advisorHistoryBody");
+      if (decided.length === 0) {
+        setHtmlIfChanged(histBody, "adv_hist", `<tr><td colspan="6" class="empty-state">No approved or rejected requests yet.</td></tr>`);
+      } else {
+        setHtmlIfChanged(histBody, "adv_hist", decided.map(r => `
+          <tr>
+            <td style="font-family:Consolas,monospace;font-size:12px;">${esc(r.request_code)}</td>
+            <td>
+              <strong>${esc(r.person_name)}</strong>
+              <div style="font-size:12px;color:var(--muted);">Roll: ${esc(r.roll_number)}${r.department ? ` • ${esc(r.department)}` : ""}</div>
+              ${r.advisor_name ? `<div style="font-size:11.5px;color:var(--muted);">Advisor: ${esc(r.advisor_name)}</div>` : ""}
+            </td>
+            <td>${esc(r.mobile_number)}</td>
+            <td>
+              <div>${esc(r.utility || "—")}</div>
+              <div style="font-size:12px;color:var(--muted);">${esc(r.schedule_when || "")}</div>
+            </td>
+            <td>${esc(r.purpose)}</td>
+            <td>
+              ${statusBadgeHtml(r.status)}
+              <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(r.decided_at)}</div>
+              ${r.advisor_note ? `<div style="font-size:12px;color:#1d4ed8;margin-top:2px;">${esc(r.advisor_note)}</div>` : ''}
+            </td>
+          </tr>
+        `).join(""));
+      }
+    }
+
+    // Boot: support /register or ?mode=register directly, and verify existing session token if present
+    (async function boot() {
+      if (window.location.pathname === "/register" || window.location.search.includes("register")) {
+        toggleAuthMode(true);
+      }
+      if (!authToken) return;
+      try {
+        const res = await apiCall("/api/state");
+        enterDashboard(res.state);
+      } catch (_) {
+        handleLoggedOut();
+      }
+    })();
+  </script>
+</body>
+</html>
