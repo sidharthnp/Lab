@@ -1796,10 +1796,12 @@
     }
 
     function copyTunnelUrl() {
-      const url = currentState?.public_tunnel?.url;
+      const url = currentState?.cloud_mode
+        ? `${window.location.origin}/register`
+        : currentState?.public_tunnel?.url;
       if (!url) return;
       navigator.clipboard?.writeText(url);
-      showToast(`Copied public student link: ${url}`, "success");
+      showToast(`Copied permanent student link: ${url}`, "success");
     }
 
     function copyMyConnectKey() {
@@ -2178,7 +2180,7 @@
 
       document.getElementById("staffTopbarMeta").classList.toggle("hidden", isStudent || Boolean(st.cloud_mode));
       document.getElementById("studentTopbarMeta").classList.toggle("hidden", !isStudent);
-      document.getElementById("publicTunnelCard").classList.toggle("hidden", isStudent || Boolean(st.cloud_mode));
+      document.getElementById("publicTunnelCard").classList.toggle("hidden", isStudent);
       document.getElementById("wifiConnectionCard").classList.toggle("hidden", isStudent || Boolean(st.cloud_mode));
 
       const techSec = document.getElementById("technicianSection");
@@ -2197,7 +2199,7 @@
       document.getElementById("stationNameDisplay").textContent = st.station_name;
       document.getElementById("myAddressPill").textContent = st.primary_address;
 
-      // Render Public Tunnel Card (Staff View)
+      // Render Public Tunnel Card (Staff View: Permanent 24/7 Static URL in Cloud Mode, Tunnel in Local Mode)
       const tun = st.public_tunnel || {};
       const tunBadge = document.getElementById("tunnelStatusBadge");
       const tunRow = document.getElementById("tunnelLinkRow");
@@ -2205,7 +2207,17 @@
       const startTunBtn = document.getElementById("startTunnelBtn");
       const stopTunBtn = document.getElementById("stopTunnelBtn");
       const tunHelp = document.getElementById("tunnelHelpText");
-      if (tun.active && tun.url) {
+      if (st.cloud_mode) {
+        const staticStudentUrl = `${window.location.origin}/register`;
+        tunBadge.className = "badge badge-online-solid";
+        tunBadge.innerHTML = `<span class="dot"></span> 24/7 Static Link Active`;
+        tunRow.classList.remove("hidden");
+        tunAnchor.href = staticStudentUrl;
+        tunAnchor.textContent = staticStudentUrl;
+        startTunBtn.classList.add("hidden");
+        stopTunBtn.classList.add("hidden");
+        tunHelp.textContent = "Permanent 24/7 link for students on any Wi-Fi or mobile internet. Stays live even when Admin or Advisor logs out or closes the app.";
+      } else if (tun.active && tun.url) {
         tunBadge.className = "badge badge-connected";
         tunBadge.textContent = `Live (${tun.provider || "HTTPS"})`;
         tunRow.classList.remove("hidden");

@@ -59,6 +59,7 @@ DEFAULT_ACCOUNTS: tuple[tuple[str, str, str], ...] = (
 )
 PBKDF2_ITERATIONS = 120_000
 DEFAULT_STATIC_SUBDOMAIN = "amrita-lab-utility"
+CLOUD_PORTAL_URL = "https://amrita-lab-utility.onrender.com"
 DEFAULT_EQUIPMENTS_PATH = Path(r"C:\Users\HP\Desktop\ANTIGRAVITY\Equipments")
 EQUIPMENT_MIME_TYPES: dict[str, str] = {
     ".png": "image/png",
@@ -3632,6 +3633,41 @@ def bind_http_server(host: str, requested_port: int, node_factory: Any) -> tuple
     raise RuntimeError(f"Unable to bind HTTP server port: {last_err}")
 
 
+def _launch_desktop_app_window(url: str) -> None:
+    """Open URL in a clean Chrome/Edge desktop app window (no address bar), falling back to default browser."""
+    if os.name == "nt":
+        browser_candidates = [
+            Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+            Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+            Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+            Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+        ]
+        for exe in browser_candidates:
+            if exe.exists():
+                try:
+                    subprocess.Popen(
+                        [str(exe), f"--app={url}"],
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+                    )
+                    return
+                except Exception:
+                    pass
+    webbrowser.open(url)
+
+
+def _is_cloud_portal_reachable(url: str, timeout: float = 3.0) -> bool:
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        host = parsed.hostname
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        if not host:
+            return False
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=APP_TITLE)
     parser.add_argument("--host", default="0.0.0.0", help="Bind address (default: 0.0.0.0)")
@@ -3642,6 +3678,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--station-name", default=None, help="Initial PC station display name")
     parser.add_argument("--equipment-dir", default=None, help="Directory containing equipment photo files")
     parser.add_argument("--cloud", action="store_true", help="Run in 24/7 Cloud Mode (shared multi-user DB, no LAN/tunnel)")
+    parser.add_argument("--local", action="store_true", help="Force local offline server mode instead of 24/7 cloud portal")
     parser.add_argument("--no-tunnel", action="store_true", help="Do not auto-start static public student tunnel on startup")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open web browser on startup")
     args = parser.parse_args(argv)
@@ -3653,6 +3690,20 @@ def main(argv: list[str] | None = None) -> int:
         or bool(os.getenv("RAILWAY_ENVIRONMENT"))
         or bool(os.getenv("FLY_APP_NAME"))
     )
+
+    explicit_local_server = (
+        args.local
+        or args.port != 0
+        or args.data_dir is not None
+        or args.role is not None
+        or args.no_browser
+        or args.no_tunnel
+    )
+    if not env_cloud and not explicit_local_server:
+        cloud_url = os.getenv("LAB_DASH_CLOUD_URL", CLOUD_PORTAL_URL).strip()
+        if cloud_url and _is_cloud_portal_reachable(cloud_url, timeout=3.5):
+            _launch_desktop_app_window(cloud_url)
+            return 0
     effective_port = args.port
     if effective_port == 0 and os.getenv("PORT", "").isdigit():
         effective_port = int(os.environ["PORT"])
@@ -3694,7 +3745,8 @@ def main(argv: list[str] | None = None) -> int:
         "  Keep this window open while using the dashboard. Press Ctrl+C to quit.",
         "=" * 68,
     ]
-    print("\n".join(banner), flush=True)
+    if sys.stdout is not None:
+        print("\n".join(banner), flush=True)
 
     if not args.no_browser and not env_cloud:
         threading.Timer(0.6, lambda: webbrowser.open(local_url)).start()
@@ -3702,7 +3754,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down Lab Utility Dashboard...", flush=True)
+        if sys.stdout is not None:
+            print("\nShutting down Lab Utility Dashboard...", flush=True)
     finally:
         node.stop_event.set()
         node.tunnel.stop()
