@@ -24,8 +24,10 @@ import os
 import re
 import secrets
 import shutil
+import smtplib
 import socket
 import sqlite3
+import ssl
 import struct
 import subprocess
 import sys
@@ -38,6 +40,7 @@ import uuid
 import webbrowser
 from contextlib import contextmanager
 from datetime import datetime
+from email.message import EmailMessage
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -127,6 +130,24 @@ def _hash_password(password: str, salt_hex: str | None = None) -> tuple[str, str
 def _verify_password(password: str, salt_hex: str, expected_hash_hex: str) -> bool:
     _, computed = _hash_password(password, salt_hex)
     return secrets.compare_digest(computed, expected_hash_hex)
+
+
+class OtpServiceUnavailableError(Exception):
+    """Raised when email OTP delivery is not configured or the SMTP server fails."""
+
+
+def _hash_otp(email: str, otp: str, salt_hex: str | None = None) -> str:
+    salt = salt_hex or secrets.token_hex(16)
+    digest = hashlib.sha256(f"{salt}:{email}:{otp}".encode("utf-8")).hexdigest()
+    return f"{salt}:{digest}"
+
+
+def _verify_otp(email: str, otp: str, stored_otp_hash: str) -> bool:
+    if ":" not in stored_otp_hash:
+        return False
+    salt, expected_digest = stored_otp_hash.split(":", 1)
+    _, computed = _hash_otp(email, otp, salt).split(":", 1)
+    return secrets.compare_digest(computed, expected_digest)
 
 
 def _format_user_label(raw: str) -> str:
@@ -883,6 +904,14 @@ class LabDashboardNode:
                     updated_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS password_reset_otps (
+                    email TEXT PRIMARY KEY,
+                    otp_hash TEXT NOT NULL,
+                    expires_at REAL NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS equipment_bookings (
                     booking_id TEXT PRIMARY KEY,
                     equipment_name TEXT NOT NULL,
@@ -1197,6 +1226,159 @@ class LabDashboardNode:
                 (new_salt, new_hash, now_str(), username),
             )
         return {"username": username, "role": session_user["role"]}
+
+    def request_password_reset_otp(self, raw_email: str) -> str:
+        email = str(raw_email or "").strip().lower()
+        if not AMRITA_EMAIL_RE.fullmatch(email):
+            raise ValueError(
+                "Please enter your registered Amrita email (@cb.students.amrita.edu or @cb.amrita.edu)."
+            )
+
+        with self._db() as conn:
+            row = conn.execute(
+                "SELECT username, full_name FROM users WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                (email,),
+            ).fetchone()
+        if not row:
+            raise ValueError("No registered student account found for this Amrita email.")
+        student_name = str(row["full_name"] or "").strip() or email
+
+        smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip() or "smtp.gmail.com"
+        smtp_port_raw = os.getenv("SMTP_PORT", "587").strip() or "587"
+        try:
+            smtp_port = int(smtp_port_raw)
+        except ValueError as exc:
+            raise OtpServiceUnavailableError(f"Invalid SMTP_PORT configuration: {smtp_port_raw}") from exc
+
+        smtp_user = os.getenv("SMTP_USER", "").strip()
+        smtp_pass = os.getenv("SMTP_PASS", "")
+        smtp_from = os.getenv("SMTP_FROM", "").strip() or smtp_user or "noreply@amrita-lab-utility.local"
+        use_ssl = os.getenv("SMTP_USE_SSL", "").strip().lower() in ("1", "true", "yes", "on")
+        use_tls = os.getenv("SMTP_USE_TLS", "1").strip().lower() not in ("0", "false", "no", "off")
+        allow_unauth = os.getenv("SMTP_ALLOW_UNAUTH", "").strip().lower() in ("1", "true", "yes", "on")
+
+        if (not smtp_user or not smtp_pass.strip()) and not allow_unauth:
+            raise OtpServiceUnavailableError(
+                "Email OTP service is not configured yet on the server (set SMTP_USER and SMTP_PASS in Render environment). "
+                "Contact Lab Technician Mr. Karthikeyan A (Ph: 96779 29751) or administrator."
+            )
+
+        otp_code = f"{secrets.randbelow(1_000_000):06d}"
+        otp_hash = _hash_otp(email, otp_code)
+        expires_at = time.time() + 600.0
+        created_at = now_str()
+
+        msg = EmailMessage()
+        msg["Subject"] = "AIR Lab Dashboard - Student Password Reset OTP"
+        msg["From"] = smtp_from
+        msg["To"] = email
+        msg.set_content(
+            f"Hello {student_name},\n\n"
+            f"Your 6-digit OTP to reset your AIR Lab Utility Dashboard password is: {otp_code}\n\n"
+            "This OTP is valid for 10 minutes. Do not share it with anyone.\n"
+            "If you did not request a password reset, please ignore this email.\n\n"
+            "School of Artificial Intelligence - AIR Lab\n"
+        )
+
+        try:
+            if use_ssl:
+                context = ssl.create_default_context()
+                with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15, context=context) as server:
+                    if smtp_user and smtp_pass:
+                        server.login(smtp_user, smtp_pass)
+                    server.send_message(msg)
+            else:
+                with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+                    server.ehlo()
+                    if use_tls and server.has_extn("starttls"):
+                        context = ssl.create_default_context()
+                        server.starttls(context=context)
+                        server.ehlo()
+                    if smtp_user and smtp_pass:
+                        server.login(smtp_user, smtp_pass)
+                    server.send_message(msg)
+        except (smtplib.SMTPException, OSError) as exc:
+            raise OtpServiceUnavailableError(f"Failed to send OTP email: {exc}") from exc
+
+        with self._db() as conn:
+            conn.execute(
+                """
+                INSERT INTO password_reset_otps (email, otp_hash, expires_at, attempts, created_at)
+                VALUES (?, ?, ?, 0, ?)
+                ON CONFLICT(email) DO UPDATE SET
+                    otp_hash = excluded.otp_hash,
+                    expires_at = excluded.expires_at,
+                    attempts = 0,
+                    created_at = excluded.created_at
+                """,
+                (email, otp_hash, expires_at, created_at),
+            )
+
+        return f"A 6-digit OTP has been sent to {email}. It is valid for 10 minutes."
+
+    def verify_password_reset_otp(
+        self,
+        raw_email: str,
+        raw_otp: str,
+        new_password: str,
+        confirm_password: str,
+    ) -> str:
+        email = str(raw_email or "").strip().lower()
+        otp = str(raw_otp or "").strip()
+
+        if not AMRITA_EMAIL_RE.fullmatch(email):
+            raise ValueError(
+                "Please enter your registered Amrita email (@cb.students.amrita.edu or @cb.amrita.edu)."
+            )
+        if not otp or len(otp) != 6 or not otp.isdigit():
+            raise ValueError("Please enter a valid 6-digit numeric OTP.")
+        if not new_password or len(new_password) < 4:
+            raise ValueError("New password must be at least 4 characters long.")
+        if new_password != confirm_password:
+            raise ValueError("New password and confirm password do not match.")
+
+        err_msg: str | None = None
+        with self._db() as conn:
+            user_row = conn.execute(
+                "SELECT username FROM users WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                (email,),
+            ).fetchone()
+            if not user_row:
+                err_msg = "No registered student account found for this Amrita email."
+            else:
+                otp_row = conn.execute(
+                    "SELECT otp_hash, expires_at, attempts FROM password_reset_otps WHERE email = ?",
+                    (email,),
+                ).fetchone()
+                if not otp_row:
+                    err_msg = "No active OTP request found for this email. Please request a new OTP."
+                elif time.time() > float(otp_row["expires_at"]):
+                    conn.execute("DELETE FROM password_reset_otps WHERE email = ?", (email,))
+                    err_msg = "OTP has expired. Please request a new OTP."
+                elif int(otp_row["attempts"]) >= 5:
+                    err_msg = "Maximum OTP attempts exceeded. Please request a new OTP."
+                elif not _verify_otp(email, otp, str(otp_row["otp_hash"])):
+                    new_attempts = int(otp_row["attempts"]) + 1
+                    conn.execute(
+                        "UPDATE password_reset_otps SET attempts = ? WHERE email = ?",
+                        (new_attempts, email),
+                    )
+                    remaining = max(0, 5 - new_attempts)
+                    err_msg = (
+                        f"Invalid OTP. {remaining} attempt(s) remaining."
+                        if remaining > 0
+                        else "Invalid OTP. Maximum attempts exceeded; please request a new OTP."
+                    )
+                else:
+                    new_salt, new_hash = _hash_password(new_password)
+                    conn.execute(
+                        "UPDATE users SET salt_hex = ?, hash_hex = ?, updated_at = ? WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                        (new_salt, new_hash, now_str(), email),
+                    )
+                    conn.execute("DELETE FROM password_reset_otps WHERE email = ?", (email,))
+        if err_msg:
+            raise ValueError(err_msg)
+        return "Password reset successfully. Please sign in with your new password."
 
     def update_config(
         self,
@@ -3309,6 +3491,29 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
                 return
 
+            if path == "/api/auth/forgot-password/request-otp":
+                try:
+                    message = node.request_password_reset_otp(str(body.get("email", "")))
+                    self._send_json(HTTPStatus.OK, {"ok": True, "message": message})
+                except OtpServiceUnavailableError as exc:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": str(exc)})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/auth/forgot-password/verify-reset":
+                try:
+                    message = node.verify_password_reset_otp(
+                        raw_email=str(body.get("email", "")),
+                        raw_otp=str(body.get("otp", "")),
+                        new_password=str(body.get("new_password", "")),
+                        confirm_password=str(body.get("confirm_password", "")),
+                    )
+                    self._send_json(HTTPStatus.OK, {"ok": True, "message": message})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+
             # Peer-to-Peer Handshake Endpoints (LAN & Direct Key)
             if path == "/api/peer/connect-direct":
                 try:
@@ -3634,19 +3839,36 @@ def bind_http_server(host: str, requested_port: int, node_factory: Any) -> tuple
 
 
 def _launch_desktop_app_window(url: str) -> None:
-    """Open URL in a clean Chrome/Edge desktop app window (no address bar), falling back to default browser."""
+    """Open URL in an isolated Chrome/Edge desktop app window (no address bar or personal-profile popups)."""
     if os.name == "nt":
+        local_appdata = Path(os.getenv("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        profile_dir = local_appdata / "AIRLabDashboard" / "BrowserProfile"
+        try:
+            profile_dir.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            pass
+
         browser_candidates = [
             Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
             Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
             Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
             Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+            local_appdata / "Google" / "Chrome" / "Application" / "chrome.exe",
         ]
         for exe in browser_candidates:
             if exe.exists():
+                cmd = [
+                    str(exe),
+                    f"--app={url}",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    f"--user-data-dir={profile_dir}",
+                ]
+                if exe.name.lower() == "msedge.exe":
+                    cmd.append("--disable-features=msEdgeAccountConsistency")
                 try:
                     subprocess.Popen(
-                        [str(exe), f"--app={url}"],
+                        cmd,
                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
                     )
                     return
