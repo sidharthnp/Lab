@@ -1167,6 +1167,111 @@
       margin-bottom: 10px;
     }
 
+    .fp-mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 4px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .fp-mode-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 8px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .fp-mode-tab:hover {
+      color: var(--primary);
+    }
+
+    .fp-mode-tab.active {
+      background: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(158, 11, 59, 0.24);
+    }
+
+    .staff-otp-card {
+      border: 1px solid var(--primary-border);
+      background: linear-gradient(180deg, #fffcfd 0%, #ffffff 100%);
+    }
+
+    .staff-otp-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
+
+    .staff-otp-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      background: #fdf8fa;
+      border: 1px solid var(--primary-border);
+      border-radius: 12px;
+    }
+
+    .staff-otp-student {
+      min-width: 0;
+    }
+
+    .staff-otp-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .staff-otp-email {
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-all;
+      margin-top: 2px;
+    }
+
+    .staff-otp-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 5px;
+      flex-wrap: wrap;
+    }
+
+    .staff-otp-expiry {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #92400e;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .staff-otp-code-pill {
+      flex-shrink: 0;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: var(--primary);
+      background: #fdf2f6;
+      border: 1.5px solid var(--primary);
+      padding: 7px 14px;
+      border-radius: 10px;
+      box-shadow: 0 2px 6px rgba(158, 11, 59, 0.1);
+    }
+
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -1500,7 +1605,7 @@
             </svg>
           </div>
           <h1 id="authHeading">Lab Login</h1>
-          <p class="sub" id="authSub">Sign in as Lab Technician, Thesis Advisor, or Student.</p>
+          <p class="sub" id="authSub">Sign in as Lab Technician, Lab in Charge, or Student.</p>
 
           <div id="loginError" class="error-msg hidden"></div>
           <div id="loginSuccess" class="success-msg hidden"></div>
@@ -1538,7 +1643,7 @@
               </div>
             </div>
             <div class="forgot-pwd-row">
-              <button type="button" id="forgotPwdLink" class="forgot-link-btn">Forgot Student Password? Reset via Email OTP</button>
+              <button type="button" id="forgotPwdLink" class="forgot-link-btn">Forgot Student Password? Reset via PIN / OTP</button>
             </div>
             <button type="submit" class="btn-primary btn-full btn-pill-signin" id="loginBtn">
               <span>Sign In</span>
@@ -1568,46 +1673,87 @@
                 <input type="password" id="regConfirm" autocomplete="new-password" minlength="4" placeholder="Repeat password" required />
               </div>
             </div>
+            <div class="form-group">
+              <label for="regRecoveryPin">Self-Service Recovery PIN <span class="req">*</span> <span class="opt">(4-20 chars)</span></label>
+              <input type="text" id="regRecoveryPin" autocomplete="off" data-lpignore="true" data-1p-ignore="true" minlength="4" maxlength="20" placeholder="e.g. 4829 (for instant password reset)" required />
+            </div>
             <button type="submit" class="btn-success btn-full" id="registerBtn" style="border-radius:999px;padding:12px 18px;">Register New User</button>
           </form>
 
-          <form id="forgotPwdForm" class="hidden" autocomplete="off">
-            <div class="form-group">
-              <label for="fpEmail">Registered Amrita Email <span class="req">*</span> <span class="opt">(@cb.students.amrita.edu or @cb.amrita.edu)</span></label>
-              <div class="input-icon-wrap">
-                <span class="input-leading-icon" aria-hidden="true">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="5" width="18" height="14" rx="2" />
-                    <polyline points="3 7 12 13 21 7" />
-                  </svg>
-                </span>
-                <input type="text" id="fpEmail" inputmode="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" placeholder="e.g. cb.en.u4eee23042@cb.students.amrita.edu" required />
-              </div>
+          <form id="forgotPwdForm" class="hidden" autocomplete="off" novalidate>
+            <div class="fp-mode-tabs" role="tablist" aria-label="Password reset method">
+              <button type="button" id="fpTabPin" class="fp-mode-tab active" role="tab" aria-selected="true">Instant Recovery PIN</button>
+              <button type="button" id="fpTabOtp" class="fp-mode-tab" role="tab" aria-selected="false">6-Digit Reset OTP</button>
             </div>
 
-            <button type="button" class="btn-primary btn-full btn-pill-signin" id="fpSendOtpBtn">Send OTP to Email</button>
-
-            <div style="text-align:center;margin-top:8px;">
-              <button type="button" id="fpToggleStep2Btn" class="forgot-link-btn">Already have an OTP? Enter OTP &amp; new password</button>
-            </div>
-
-            <div id="fpStep2Box" class="fp-step-box hidden">
-              <div class="fp-step-badge">Step 2 • Verify 6-Digit Email OTP</div>
+            <div id="resetByPinBox">
               <div class="form-group">
-                <label for="fpOtp">6-Digit OTP <span class="req">*</span></label>
-                <input type="text" id="fpOtp" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP" />
+                <label for="fpPinEmail">Registered Amrita Email <span class="req">*</span></label>
+                <div class="input-icon-wrap">
+                  <span class="input-leading-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                      <polyline points="3 7 12 13 21 7" />
+                    </svg>
+                  </span>
+                  <input type="text" id="fpPinEmail" inputmode="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" placeholder="e.g. cb.en.u4eee23042@cb.students.amrita.edu" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="fpRecoveryPin">Recovery PIN <span class="req">*</span></label>
+                <input type="text" id="fpRecoveryPin" autocomplete="off" data-lpignore="true" data-1p-ignore="true" maxlength="20" placeholder="Enter your Self-Service Recovery PIN" />
               </div>
               <div class="form-row-2">
                 <div class="form-group">
-                  <label for="fpNewPass">New Password <span class="req">*</span></label>
-                  <input type="password" id="fpNewPass" autocomplete="new-password" minlength="4" placeholder="Min 4 chars" />
+                  <label for="fpPinNewPass">New Password <span class="req">*</span></label>
+                  <input type="password" id="fpPinNewPass" autocomplete="new-password" minlength="4" placeholder="Min 4 chars" />
                 </div>
                 <div class="form-group">
-                  <label for="fpConfirmPass">Confirm Password <span class="req">*</span></label>
-                  <input type="password" id="fpConfirmPass" autocomplete="new-password" minlength="4" placeholder="Repeat password" />
+                  <label for="fpPinConfirmPass">Confirm Password <span class="req">*</span></label>
+                  <input type="password" id="fpPinConfirmPass" autocomplete="new-password" minlength="4" placeholder="Repeat password" />
                 </div>
               </div>
-              <button type="submit" class="btn-success btn-full" id="fpVerifyResetBtn" style="border-radius:999px;padding:12px 18px;">Verify OTP &amp; Reset Password</button>
+              <button type="button" class="btn-primary btn-full btn-pill-signin" id="fpPinResetBtn">Reset Password Instantly</button>
+            </div>
+
+            <div id="resetByOtpBox" class="hidden">
+              <div class="form-group">
+                <label for="fpEmail">Registered Amrita Email <span class="req">*</span> <span class="opt">(@cb.students.amrita.edu or @cb.amrita.edu)</span></label>
+                <div class="input-icon-wrap">
+                  <span class="input-leading-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                      <polyline points="3 7 12 13 21 7" />
+                    </svg>
+                  </span>
+                  <input type="text" id="fpEmail" inputmode="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" placeholder="e.g. cb.en.u4eee23042@cb.students.amrita.edu" />
+                </div>
+              </div>
+
+              <button type="button" class="btn-primary btn-full btn-pill-signin" id="fpSendOtpBtn">Request 6-Digit Reset OTP</button>
+
+              <div style="text-align:center;margin-top:8px;">
+                <button type="button" id="fpToggleStep2Btn" class="forgot-link-btn">Already have a 6-digit code? Enter OTP &amp; new password</button>
+              </div>
+
+              <div id="fpStep2Box" class="fp-step-box hidden">
+                <div class="fp-step-badge">Step 2 • Verify 6-Digit Reset OTP</div>
+                <div class="form-group">
+                  <label for="fpOtp">6-Digit OTP <span class="req">*</span></label>
+                  <input type="text" id="fpOtp" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP" />
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="fpNewPass">New Password <span class="req">*</span></label>
+                    <input type="password" id="fpNewPass" autocomplete="new-password" minlength="4" placeholder="Min 4 chars" />
+                  </div>
+                  <div class="form-group">
+                    <label for="fpConfirmPass">Confirm Password <span class="req">*</span></label>
+                    <input type="password" id="fpConfirmPass" autocomplete="new-password" minlength="4" placeholder="Repeat password" />
+                  </div>
+                </div>
+                <button type="submit" class="btn-success btn-full" id="fpVerifyResetBtn" style="border-radius:999px;padding:12px 18px;">Verify OTP &amp; Reset Password</button>
+              </div>
             </div>
           </form>
 
@@ -1701,6 +1847,25 @@
     <!-- INCOMING CONNECTION REQUESTS BANNER -->
     <div id="incomingRequestsContainer"></div>
 
+    <!-- STUDENT PASSWORD RESET CODES (LAB STAFF ONLY) -->
+    <section class="card staff-otp-card hidden" id="staffResetOtpsCard">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h3>
+            <span class="card-icon-pill pill-crimson" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+            </span>
+            Student Password Reset Codes
+          </h3>
+          <span class="badge badge-pending" id="staffResetOtpsBadge">0 Active</span>
+        </div>
+        <span style="font-size:12px;color:var(--muted);">
+          Share the 6-digit code with the verified student to complete their password reset.
+        </span>
+      </div>
+      <div id="staffResetOtpsList" class="staff-otp-grid"></div>
+    </section>
+
     <!-- PUBLIC STUDENT INTERNET LINK (STAFF ONLY) -->
     <div id="publicTunnelCard" class="tunnel-banner">
       <div>
@@ -1753,23 +1918,23 @@
           <div>
             <div style="font-size:14.5px;font-weight:700;color:#047857;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span id="peerSummaryTitle">Connected</span>
-              <span id="peerAccessBadge" class="badge badge-approved hidden">Thesis Advisor</span>
+              <span id="peerAccessBadge" class="badge badge-approved hidden">Lab in Charge</span>
             </div>
             <div style="font-size:12.5px;color:var(--muted);margin-top:2px;" id="peerSummaryMeta"></div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn-primary btn-sm hidden" id="promoteAdvisorBtn" onclick="promoteConnectedAsAdvisor()">
-              Set as Thesis Advisor
+              Set as Lab in Charge
             </button>
             <span class="badge badge-connected" id="peerOnlineBadge">Live Link Active</span>
           </div>
         </div>
       </div>
 
-      <!-- Saved Thesis Advisor Bar (Lab Technician Only) -->
+      <!-- Saved Lab in Charge Bar (Lab Technician Only) -->
       <div id="savedAdvisorBar" class="hidden" style="margin-bottom:14px;padding:10px 14px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
         <div style="font-size:13px;">
-          <strong>Saved Thesis Advisor:</strong>
+          <strong>Saved Lab in Charge:</strong>
           <span id="savedAdvisorLabel">—</span>
           <span class="ip-pill" id="savedAdvisorKeyPill" style="margin-left:6px;cursor:default;">—</span>
         </div>
@@ -1969,7 +2134,7 @@
             <span class="badge badge-pending" id="techPendingReviewBadge">0 Awaiting Approval</span>
           </div>
           <span style="font-size:12px;color:var(--muted);">
-            Approve a student request here to forward it to the Thesis Advisor for final approval.
+            Approve a student request here to forward it to the Lab in Charge for final approval.
           </span>
         </div>
         <div id="techFirstLevelList"></div>
@@ -2022,7 +2187,7 @@
         </div>
 
         <div id="techConnNotice" class="error-msg hidden" style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);padding:10px 12px;border-radius:8px;">
-          Connect to the Thesis Advisor PC above before sending a permission request.
+          Connect to the Lab in Charge PC above before sending a permission request.
         </div>
 
         <form id="utilityRequestForm">
@@ -2084,7 +2249,7 @@
           </div>
 
           <button type="submit" class="btn-primary btn-full" id="submitRequestBtn">
-            Send Permission Request to Thesis Advisor
+            Send Permission Request to Lab in Charge
           </button>
         </form>
       </section>
@@ -2135,7 +2300,7 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- ROLE 2: THESIS ADVISOR (LAB ADVISOR) INTERFACE               -->
+    <!-- ROLE 2: LAB IN CHARGE INTERFACE                              -->
     <!-- ============================================================ -->
     <div id="advisorSection" class="hidden">
 
@@ -2147,7 +2312,7 @@
               <span class="card-icon-pill pill-amber" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
               </span>
-              Pending Utility Requests (Thesis Advisor Approval)
+              Pending Utility Requests (Lab in Charge Approval)
             </h3>
             <div class="kpi-row">
               <span class="kpi-pill">Pending: <strong id="advPendingCount" style="color:#b45309;">0</strong></span>
@@ -2277,6 +2442,7 @@
 
     let isRegisterMode = false;
     let authMode = "login"; // "login" | "register" | "forgot"
+    let fpMode = "pin"; // "pin" | "otp"
     let studentProfilePrefilled = false;
 
     function toggleLoginPassword() {
@@ -2319,23 +2485,73 @@
         document.getElementById("regFullName")?.focus();
       } else if (mode === "forgot") {
         headingEl.textContent = "Reset Student Password";
-        subEl.textContent = "Enter your registered Amrita email to receive a 6-digit verification OTP.";
         promptEl.textContent = "Remembered your password?";
         switchBtn.textContent = "Back to Sign In";
         const currentLoginUser = (document.getElementById("loginUsername")?.value || "").trim();
+        const fpPinEmailEl = document.getElementById("fpPinEmail");
         const fpEmailEl = document.getElementById("fpEmail");
-        if (fpEmailEl && !fpEmailEl.value && currentLoginUser.includes("@")) {
-          fpEmailEl.value = currentLoginUser.toLowerCase();
+        if (currentLoginUser.includes("@")) {
+          if (fpPinEmailEl && !fpPinEmailEl.value) fpPinEmailEl.value = currentLoginUser.toLowerCase();
+          if (fpEmailEl && !fpEmailEl.value) fpEmailEl.value = currentLoginUser.toLowerCase();
         }
-        fpEmailEl?.focus();
+        setFpMode(opts.fpMode || fpMode || "pin");
       } else {
         headingEl.textContent = "Lab Login";
-        subEl.textContent = "Sign in as Lab Technician, Thesis Advisor, or Student.";
+        subEl.textContent = "Sign in as Lab Technician, Lab in Charge, or Student.";
         promptEl.textContent = "New student applying for lab utility?";
         switchBtn.textContent = "Register New User";
         if (!opts.preserveSuccess) {
           document.getElementById("loginUsername")?.focus();
         }
+      }
+    }
+
+    function setFpMode(mode) {
+      fpMode = mode === "otp" ? "otp" : "pin";
+      const errEl = document.getElementById("loginError");
+      const okEl = document.getElementById("loginSuccess");
+      errEl?.classList.add("hidden");
+      okEl?.classList.add("hidden");
+
+      const pinTab = document.getElementById("fpTabPin");
+      const otpTab = document.getElementById("fpTabOtp");
+      const pinBox = document.getElementById("resetByPinBox");
+      const otpBox = document.getElementById("resetByOtpBox");
+      const pinEmailEl = document.getElementById("fpPinEmail");
+      const otpEmailEl = document.getElementById("fpEmail");
+
+      if (fpMode === "otp") {
+        if (otpEmailEl && !otpEmailEl.value && pinEmailEl?.value.trim()) {
+          otpEmailEl.value = pinEmailEl.value.trim().toLowerCase();
+        }
+      } else {
+        if (pinEmailEl && !pinEmailEl.value && otpEmailEl?.value.trim()) {
+          pinEmailEl.value = otpEmailEl.value.trim().toLowerCase();
+        }
+      }
+
+      if (pinTab) {
+        pinTab.classList.toggle("active", fpMode === "pin");
+        pinTab.setAttribute("aria-selected", fpMode === "pin" ? "true" : "false");
+      }
+      if (otpTab) {
+        otpTab.classList.toggle("active", fpMode === "otp");
+        otpTab.setAttribute("aria-selected", fpMode === "otp" ? "true" : "false");
+      }
+      if (pinBox) pinBox.classList.toggle("hidden", fpMode !== "pin");
+      if (otpBox) otpBox.classList.toggle("hidden", fpMode !== "otp");
+
+      const subEl = document.getElementById("authSub");
+      if (authMode === "forgot" && subEl) {
+        subEl.textContent = fpMode === "pin"
+          ? "Enter your registered Amrita email and Self-Service Recovery PIN to reset instantly."
+          : "Request a 6-digit reset code (emailed or shown on Lab Staff dashboard).";
+      }
+
+      if (fpMode === "pin") {
+        pinEmailEl?.focus();
+      } else {
+        otpEmailEl?.focus();
       }
     }
 
@@ -2360,15 +2576,18 @@
       if (toggleBtn) {
         toggleBtn.textContent = visible
           ? "Hide OTP entry"
-          : "Already have an OTP? Enter OTP & new password";
+          : "Already have a 6-digit code? Enter OTP & new password";
       }
     }
 
     document.getElementById("forgotPwdLink").addEventListener("click", () => {
       setFpStep2Visible(false);
-      document.getElementById("fpSendOtpBtn").textContent = "Send OTP to Email";
-      setAuthMode("forgot");
+      document.getElementById("fpSendOtpBtn").textContent = "Request 6-Digit Reset OTP";
+      setAuthMode("forgot", { fpMode: "pin" });
     });
+
+    document.getElementById("fpTabPin").addEventListener("click", () => setFpMode("pin"));
+    document.getElementById("fpTabOtp").addEventListener("click", () => setFpMode("otp"));
 
     document.getElementById("fpToggleStep2Btn").addEventListener("click", () => {
       const box = document.getElementById("fpStep2Box");
@@ -2376,6 +2595,73 @@
       setFpStep2Visible(show);
       if (show) document.getElementById("fpOtp")?.focus();
     });
+
+    async function resetPasswordByPin() {
+      const errEl = document.getElementById("loginError");
+      const okEl = document.getElementById("loginSuccess");
+      errEl.classList.add("hidden");
+      okEl.classList.add("hidden");
+
+      const email = (document.getElementById("fpPinEmail").value || "").trim().toLowerCase();
+      const recovery_pin = (document.getElementById("fpRecoveryPin").value || "").trim();
+      const new_password = document.getElementById("fpPinNewPass").value;
+      const confirm_password = document.getElementById("fpPinConfirmPass").value;
+
+      if (!email) {
+        errEl.textContent = "Please enter your registered Amrita email ID.";
+        errEl.classList.remove("hidden");
+        document.getElementById("fpPinEmail")?.focus();
+        return;
+      }
+      if (recovery_pin.length < 4) {
+        errEl.textContent = "Recovery PIN must be at least 4 characters.";
+        errEl.classList.remove("hidden");
+        document.getElementById("fpRecoveryPin")?.focus();
+        return;
+      }
+      if (new_password.length < 4) {
+        errEl.textContent = "New password must be at least 4 characters.";
+        errEl.classList.remove("hidden");
+        document.getElementById("fpPinNewPass")?.focus();
+        return;
+      }
+      if (new_password !== confirm_password) {
+        errEl.textContent = "New password and confirmation do not match.";
+        errEl.classList.remove("hidden");
+        document.getElementById("fpPinConfirmPass")?.focus();
+        return;
+      }
+
+      const btn = document.getElementById("fpPinResetBtn");
+      btn.disabled = true;
+      btn.textContent = "Resetting Password...";
+      try {
+        const res = await apiCall("/api/auth/forgot-password/reset-by-pin", "POST", {
+          email,
+          recovery_pin,
+          new_password,
+          confirm_password,
+        });
+        document.getElementById("forgotPwdForm").reset();
+        setFpStep2Visible(false);
+        const msg = res.message || "Password reset successfully using Recovery PIN. Please sign in with your new password.";
+        okEl.textContent = msg;
+        okEl.classList.remove("hidden");
+        setAuthMode("login", { preserveSuccess: true });
+        document.getElementById("loginUsername").value = email;
+        document.getElementById("loginPassword").value = "";
+        document.getElementById("loginPassword")?.focus();
+        showToast(msg, "success");
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Reset Password Instantly";
+      }
+    }
+
+    document.getElementById("fpPinResetBtn").addEventListener("click", resetPasswordByPin);
 
     async function requestForgotPasswordOtp() {
       const errEl = document.getElementById("loginError");
@@ -2393,21 +2679,24 @@
 
       const btn = document.getElementById("fpSendOtpBtn");
       btn.disabled = true;
-      btn.textContent = "Sending OTP...";
+      btn.textContent = "Requesting OTP...";
       try {
         const res = await apiCall("/api/auth/forgot-password/request-otp", "POST", { email });
         document.getElementById("fpEmail").value = email;
         setFpStep2Visible(true);
         document.getElementById("fpOtp").value = "";
-        okEl.textContent = res.message || `A 6-digit OTP has been sent to ${email}.`;
+        const isStaffQueue = res.delivery_mode === "lab_staff_queue";
+        okEl.textContent = res.message || `A 6-digit OTP has been generated for ${email}.`;
         okEl.classList.remove("hidden");
-        document.getElementById("authSub").textContent = "Enter the 6-digit OTP from your email and choose a new password.";
-        btn.textContent = "Resend OTP to Email";
+        document.getElementById("authSub").textContent = isStaffQueue
+          ? "Ask Lab Technician or Lab in Charge for your active 6-digit reset code, then enter it below."
+          : "Enter the 6-digit OTP from your email and choose a new password.";
+        btn.textContent = "Regenerate / Resend 6-Digit OTP";
         document.getElementById("fpOtp")?.focus();
       } catch (err) {
         errEl.textContent = err.message;
         errEl.classList.remove("hidden");
-        btn.textContent = "Send OTP to Email";
+        btn.textContent = "Request 6-Digit Reset OTP";
       } finally {
         btn.disabled = false;
       }
@@ -2417,6 +2706,10 @@
 
     document.getElementById("forgotPwdForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (fpMode === "pin") {
+        await resetPasswordByPin();
+        return;
+      }
       const step2Box = document.getElementById("fpStep2Box");
       if (step2Box && step2Box.classList.contains("hidden")) {
         await requestForgotPasswordOtp();
@@ -2439,7 +2732,7 @@
         return;
       }
       if (!/^\d{6}$/.test(otp)) {
-        errEl.textContent = "Please enter the 6-digit numeric OTP sent to your email.";
+        errEl.textContent = "Please enter the 6-digit numeric OTP.";
         errEl.classList.remove("hidden");
         document.getElementById("fpOtp")?.focus();
         return;
@@ -2469,7 +2762,7 @@
         });
         document.getElementById("forgotPwdForm").reset();
         setFpStep2Visible(false);
-        document.getElementById("fpSendOtpBtn").textContent = "Send OTP to Email";
+        document.getElementById("fpSendOtpBtn").textContent = "Request 6-Digit Reset OTP";
         const msg = res.message || "Password reset successfully. Please sign in with your new password.";
         okEl.textContent = msg;
         okEl.classList.remove("hidden");
@@ -2487,11 +2780,18 @@
       }
     });
 
-    // Register New Student Handler (Amrita Email + Name + Password)
+    // Register New Student Handler (Amrita Email + Name + Password + Recovery PIN)
     document.getElementById("registerForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const errEl = document.getElementById("loginError");
       errEl.classList.add("hidden");
+      const recovery_pin = (document.getElementById("regRecoveryPin").value || "").trim();
+      if (recovery_pin.length < 4) {
+        errEl.textContent = "Self-Service Recovery PIN must be at least 4 characters.";
+        errEl.classList.remove("hidden");
+        document.getElementById("regRecoveryPin")?.focus();
+        return;
+      }
       const btn = document.getElementById("registerBtn");
       btn.disabled = true;
       btn.textContent = "Registering...";
@@ -2501,6 +2801,7 @@
           email: document.getElementById("regEmail").value.trim(),
           password: document.getElementById("regPassword").value,
           confirm_password: document.getElementById("regConfirm").value,
+          recovery_pin,
         });
         authToken = res.token;
         studentProfilePrefilled = false;
@@ -2703,7 +3004,7 @@
         renderState(res.state);
         showToast(
           action === "approve"
-            ? `Approved ${requestCode} (1st Level) & forwarded to Thesis Advisor!`
+            ? `Approved ${requestCode} (1st Level) & forwarded to Lab in Charge!`
             : `Rejected ${requestCode} and released equipment slot.`,
           action === "approve" ? "success" : "info"
         );
@@ -2854,7 +3155,7 @@
         showToast("Connected peer does not have a valid 9-digit Connect Key.", "error");
         return;
       }
-      if (!confirm(`Set "${peer.station_name}" (Key: ${peer.connect_key_formatted || peer.connect_key}) as the new saved Thesis Advisor PC?`)) {
+      if (!confirm(`Set "${peer.station_name}" (Key: ${peer.connect_key_formatted || peer.connect_key}) as the new saved Lab in Charge PC?`)) {
         return;
       }
       try {
@@ -2864,7 +3165,7 @@
           peer_id: peer.peer_id,
         });
         renderState(res.state);
-        showToast(`Saved "${peer.station_name}" as the new Thesis Advisor PC.`, "success");
+        showToast(`Saved "${peer.station_name}" as the new Lab in Charge PC.`, "success");
       } catch (err) {
         showToast(err.message, "error");
       }
@@ -3113,13 +3414,13 @@
         const res = await apiCall("/api/requests/create", "POST", payload);
         document.getElementById("utilityRequestForm").reset();
         renderState(res.state);
-        showToast(`Request ${res.request.request_code} sent to Thesis Advisor!`, "success");
+        showToast(`Request ${res.request.request_code} sent to Lab in Charge!`, "success");
       } catch (err) {
         showToast(err.message, "error");
       }
     });
 
-    // Decide Utility Permission Request (Thesis Advisor)
+    // Decide Utility Permission Request (Lab in Charge)
     async function decideRequest(requestCode, decision) {
       const noteInput = document.getElementById(`note_${requestCode}`);
       const advisor_note = noteInput ? noteInput.value.trim() : "";
@@ -3147,7 +3448,7 @@
     }
 
     function formatRole(r) {
-      if (r === "advisor") return "Thesis Advisor";
+      if (r === "advisor") return "Lab in Charge";
       if (r === "student") return "Student";
       return "Lab Technician";
     }
@@ -3211,7 +3512,7 @@
         const pendingTech = (st.utility_requests || []).filter(r => r.status === "PENDING_TECH").length;
         const activeBk = (st.active_bookings || []).length;
         greetEl.textContent = `${greet}, Mr. Karthikeyan A`;
-        subEl.textContent = "Manage student equipment bookings, first-level request approvals, and Thesis Advisor synchronization.";
+        subEl.textContent = "Manage student equipment bookings, first-level request approvals, and Lab in Charge synchronization.";
         pillEl.textContent = `Lab Technician • Mr. Karthikeyan A`;
         tagEl.textContent = `${pendingTech} Awaiting 1st-Level Review • ${activeBk} Active Slot(s)`;
       }
@@ -3242,15 +3543,20 @@
       const advSec = document.getElementById("advisorSection");
       const studentSec = document.getElementById("studentSection");
 
+      const staffOtpCard = document.getElementById("staffResetOtpsCard");
+
       renderStudentEquipmentTray(st.equipment_list || []);
 
       if (isStudent) {
+        if (staffOtpCard) staffOtpCard.classList.add("hidden");
         techSec.classList.add("hidden");
         advSec.classList.add("hidden");
         studentSec.classList.remove("hidden");
         renderStudentView(st);
         return;
       }
+
+      renderStaffResetOtps(st);
 
       studentSec.classList.add("hidden");
       document.getElementById("stationNameDisplay").textContent = st.station_name;
@@ -3328,12 +3634,12 @@
         myKeyPill.textContent = `KEY: ${st.connect_key_formatted}`;
       }
 
-      // Saved Thesis Advisor Bar (Lab Technician only, shown when not already connected to them)
+      // Saved Lab in Charge Bar (Lab Technician only, shown when not already connected to them)
       const savedAdvBar = document.getElementById("savedAdvisorBar");
       if (savedAdvBar) {
         if (st.role === "technician" && st.saved_advisor && !st.connected_peer) {
           savedAdvBar.classList.remove("hidden");
-          document.getElementById("savedAdvisorLabel").textContent = st.saved_advisor.station_name || "Thesis Advisor";
+          document.getElementById("savedAdvisorLabel").textContent = st.saved_advisor.station_name || "Lab in Charge";
           document.getElementById("savedAdvisorKeyPill").textContent = st.saved_advisor.connect_key_formatted;
         } else {
           savedAdvBar.classList.add("hidden");
@@ -3368,7 +3674,7 @@
           accessBadge.classList.remove("hidden");
           if (isUnverifiedUser) {
             accessBadge.className = "badge badge-pending";
-            accessBadge.textContent = "User (Not Saved Thesis Advisor)";
+            accessBadge.textContent = "User (Not Saved Lab in Charge)";
           } else {
             accessBadge.className = "badge badge-approved";
             accessBadge.textContent = formatRole(st.connected_peer.role);
@@ -3510,6 +3816,56 @@
         advSec.classList.remove("hidden");
         renderAdvisorView(st);
       }
+    }
+
+    function formatResetExpiry(item) {
+      if (typeof item.expires_in_seconds === "number") {
+        const secs = Math.max(0, Math.floor(item.expires_in_seconds));
+        const mins = Math.floor(secs / 60);
+        const rem = secs % 60;
+        return mins > 0 ? `Expires in ${mins}m ${String(rem).padStart(2, "0")}s` : `Expires in ${rem}s`;
+      }
+      if (typeof item.expires_in_minutes === "number") {
+        const mins = Math.max(1, Math.ceil(item.expires_in_minutes));
+        return `Expires in ${mins} min`;
+      }
+      return "Valid 10 min";
+    }
+
+    function renderStaffResetOtps(st) {
+      const card = document.getElementById("staffResetOtpsCard");
+      const list = document.getElementById("staffResetOtpsList");
+      const badge = document.getElementById("staffResetOtpsBadge");
+      if (!card || !list) return;
+
+      if (st.role !== "technician" && st.role !== "advisor") {
+        card.classList.add("hidden");
+        setHtmlIfChanged(list, "staff_reset_otps", "");
+        return;
+      }
+
+      const resets = Array.isArray(st.pending_password_resets) ? st.pending_password_resets : [];
+      if (resets.length === 0) {
+        card.classList.add("hidden");
+        setHtmlIfChanged(list, "staff_reset_otps", "");
+        return;
+      }
+
+      card.classList.remove("hidden");
+      if (badge) badge.textContent = `${resets.length} Active`;
+      setHtmlIfChanged(list, "staff_reset_otps", resets.map(r => `
+        <div class="staff-otp-item">
+          <div class="staff-otp-student">
+            <div class="staff-otp-name">${esc(r.full_name || "Student")}</div>
+            <div class="staff-otp-email">${esc(r.email)}</div>
+            <div class="staff-otp-meta">
+              <span class="staff-otp-expiry">${esc(formatResetExpiry(r))}</span>
+              ${r.created_at ? `<span style="font-size:11px;color:var(--muted);">Requested ${esc(r.created_at)}</span>` : ""}
+            </div>
+          </div>
+          <div class="staff-otp-code-pill" title="6-Digit Student Reset Code">${esc(r.otp_code)}</div>
+        </div>
+      `).join(""));
     }
 
     function renderStudentView(st) {

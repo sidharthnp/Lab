@@ -4,9 +4,9 @@ Single-binary-ready Python stdlib server providing:
 - Login authentication (admin / admin123)
 - Same-WiFi UDP peer discovery + localhost multi-instance discovery + manual IP connect
 - Explicit Connection Request -> Accept peer handshake with shared pairing token
-- Role-based workflow: Lab Technician -> Thesis Advisor (Lab Advisor)
-- Automatic CSV persistence on the Lab Technician PC upon Thesis Advisor approval
-- Live CSV export from both Lab Technician and Thesis Advisor dashboards
+- Role-based workflow: Lab Technician -> Lab in Charge
+- Automatic CSV persistence on the Lab Technician PC upon Lab in Charge approval
+- Live CSV export from both Lab Technician and Lab in Charge dashboards
 """
 
 from __future__ import annotations
@@ -148,6 +148,20 @@ def _verify_otp(email: str, otp: str, stored_otp_hash: str) -> bool:
     salt, expected_digest = stored_otp_hash.split(":", 1)
     _, computed = _hash_otp(email, otp, salt).split(":", 1)
     return secrets.compare_digest(computed, expected_digest)
+
+
+def _hash_recovery_pin(pin: str, salt_hex: str | None = None) -> str:
+    salt, digest = _hash_password(pin, salt_hex=salt_hex)
+    return f"{salt}:{digest}"
+
+
+def _verify_recovery_pin(pin: str, stored_pin_hash: str) -> bool:
+    if not stored_pin_hash or ":" not in stored_pin_hash:
+        return False
+    salt_hex, expected_hash_hex = stored_pin_hash.split(":", 1)
+    if not salt_hex or not expected_hash_hex:
+        return False
+    return _verify_password(pin, salt_hex, expected_hash_hex)
 
 
 def _format_user_label(raw: str) -> str:
@@ -901,6 +915,7 @@ class LabDashboardNode:
                     roll_number TEXT NOT NULL DEFAULT '',
                     mobile_number TEXT NOT NULL DEFAULT '',
                     in_time TEXT NOT NULL DEFAULT '',
+                    recovery_pin_hash TEXT NOT NULL DEFAULT '',
                     updated_at TEXT NOT NULL
                 );
 
@@ -909,7 +924,9 @@ class LabDashboardNode:
                     otp_hash TEXT NOT NULL,
                     expires_at REAL NOT NULL,
                     attempts INTEGER NOT NULL DEFAULT 0,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    otp_plain TEXT NOT NULL DEFAULT '',
+                    delivery_mode TEXT NOT NULL DEFAULT 'staff_queue'
                 );
 
                 CREATE TABLE IF NOT EXISTS equipment_bookings (
@@ -953,9 +970,22 @@ class LabDashboardNode:
             )
             # Backward-compatible schema migrations for existing SQLite databases
             user_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-            for col in ("full_name", "roll_number", "mobile_number", "in_time"):
+            for col in ("full_name", "roll_number", "mobile_number", "in_time", "recovery_pin_hash"):
                 if col not in user_cols:
-                    conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+                    try:
+                        conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+                    except sqlite3.OperationalError:
+                        pass
+            otp_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(password_reset_otps)").fetchall()}
+            for col, col_def in (
+                ("otp_plain", "TEXT NOT NULL DEFAULT ''"),
+                ("delivery_mode", "TEXT NOT NULL DEFAULT 'staff_queue'"),
+            ):
+                if col not in otp_cols:
+                    try:
+                        conn.execute(f"ALTER TABLE password_reset_otps ADD COLUMN {col} {col_def}")
+                    except sqlite3.OperationalError:
+                        pass
             req_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(utility_requests)").fetchall()}
             for col in ("submitted_by", "advisor_name", "department", "in_time", "start_time"):
                 if col not in req_cols:
@@ -1102,6 +1132,7 @@ class LabDashboardNode:
         mobile_number = str(data.get("mobile_number", "")).strip()
         password = str(data.get("password", ""))
         confirm_password = str(data.get("confirm_password", ""))
+        recovery_pin = str(data.get("recovery_pin", "")).strip()
 
         if not full_name:
             raise ValueError("Full Name is required.")
@@ -1113,11 +1144,14 @@ class LabDashboardNode:
             raise ValueError("Password must be at least 4 characters long.")
         if password != confirm_password:
             raise ValueError("Password and Confirm Password do not match.")
+        if recovery_pin and len(recovery_pin) < 4:
+            raise ValueError("Recovery PIN must be at least 4 characters long.")
 
         if not roll_number:
             roll_number = raw_email.split("@", 1)[0]
 
         salt_hex, hash_hex = _hash_password(password)
+        recovery_pin_hash = _hash_recovery_pin(recovery_pin) if recovery_pin else ""
         with self._db() as conn:
             existing = conn.execute(
                 "SELECT 1 FROM users WHERE LOWER(username) = LOWER(?)",
@@ -1128,10 +1162,20 @@ class LabDashboardNode:
             conn.execute(
                 """
                 INSERT INTO users (
-                    username, role, salt_hex, hash_hex, full_name, roll_number, mobile_number, in_time, updated_at
-                ) VALUES (?, 'student', ?, ?, ?, ?, ?, ?, ?)
+                    username, role, salt_hex, hash_hex, full_name, roll_number, mobile_number, in_time, recovery_pin_hash, updated_at
+                ) VALUES (?, 'student', ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (raw_email, salt_hex, hash_hex, full_name[:80], roll_number[:40], mobile_number[:25], in_time[:20], now_str()),
+                (
+                    raw_email,
+                    salt_hex,
+                    hash_hex,
+                    full_name[:80],
+                    roll_number[:40],
+                    mobile_number[:25],
+                    in_time[:20],
+                    recovery_pin_hash,
+                    now_str(),
+                ),
             )
 
         session_info = {
@@ -1227,22 +1271,99 @@ class LabDashboardNode:
             )
         return {"username": username, "role": session_user["role"]}
 
-    def request_password_reset_otp(self, raw_email: str) -> str:
-        email = str(raw_email or "").strip().lower()
-        if not AMRITA_EMAIL_RE.fullmatch(email):
-            raise ValueError(
-                "Please enter your registered Amrita email (@cb.students.amrita.edu or @cb.amrita.edu)."
+    @staticmethod
+    def _send_otp_via_brevo(
+        api_key: str,
+        email: str,
+        student_name: str,
+        subject: str,
+        body: str,
+    ) -> None:
+        sender_email = (
+            os.getenv("SMTP_FROM", "").strip()
+            or os.getenv("BREVO_SENDER_EMAIL", "").strip()
+            or "noreply@amrita-lab-utility.onrender.com"
+        )
+        try:
+            code, resp = http_json_request(
+                "POST",
+                "https://api.brevo.com/v3/smtp/email",
+                payload={
+                    "sender": {"name": "AIR Lab Dashboard", "email": sender_email},
+                    "to": [{"email": email, "name": student_name}],
+                    "subject": subject,
+                    "textContent": body,
+                },
+                headers={"api-key": api_key},
+                timeout=12.0,
             )
+        except Exception as exc:
+            raise OtpServiceUnavailableError(f"Failed to send OTP email via Brevo: {exc}") from exc
+        if not (200 <= code < 300):
+            err_detail = resp.get("message") or resp.get("error") or f"HTTP {code}"
+            raise OtpServiceUnavailableError(f"Failed to send OTP email via Brevo: {err_detail}")
 
-        with self._db() as conn:
-            row = conn.execute(
-                "SELECT username, full_name FROM users WHERE LOWER(username) = LOWER(?) AND role = 'student'",
-                (email,),
-            ).fetchone()
-        if not row:
-            raise ValueError("No registered student account found for this Amrita email.")
-        student_name = str(row["full_name"] or "").strip() or email
+    @staticmethod
+    def _send_otp_via_resend(
+        api_key: str,
+        email: str,
+        subject: str,
+        body: str,
+    ) -> None:
+        sender_email = (
+            os.getenv("SMTP_FROM", "").strip()
+            or os.getenv("RESEND_SENDER_EMAIL", "").strip()
+            or "AIR Lab Dashboard <onboarding@resend.dev>"
+        )
+        try:
+            code, resp = http_json_request(
+                "POST",
+                "https://api.resend.com/emails",
+                payload={
+                    "from": sender_email,
+                    "to": [email],
+                    "subject": subject,
+                    "text": body,
+                },
+                headers={"Authorization": f"Bearer {api_key}"},
+                timeout=12.0,
+            )
+        except Exception as exc:
+            raise OtpServiceUnavailableError(f"Failed to send OTP email via Resend: {exc}") from exc
+        if not (200 <= code < 300):
+            err_detail = resp.get("message") or resp.get("error") or f"HTTP {code}"
+            raise OtpServiceUnavailableError(f"Failed to send OTP email via Resend: {err_detail}")
 
+    @staticmethod
+    def _send_otp_via_apps_script(
+        script_url: str,
+        email: str,
+        student_name: str,
+        otp_code: str,
+        subject: str,
+        body: str,
+    ) -> None:
+        try:
+            code, resp = http_json_request(
+                "POST",
+                script_url,
+                payload={
+                    "to": email,
+                    "subject": subject,
+                    "body": body,
+                    "student_name": student_name,
+                    "otp": otp_code,
+                },
+                timeout=15.0,
+            )
+        except Exception as exc:
+            raise OtpServiceUnavailableError(f"Failed to send OTP email via Apps Script: {exc}") from exc
+        if not (200 <= code < 300) or resp.get("ok") is False:
+            err_detail = resp.get("error") or resp.get("message") or f"HTTP {code}"
+            raise OtpServiceUnavailableError(f"Failed to send OTP email via Apps Script: {err_detail}")
+
+    @staticmethod
+    def _send_otp_via_smtp(email: str, subject: str, body: str) -> None:
         smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip() or "smtp.gmail.com"
         smtp_port_raw = os.getenv("SMTP_PORT", "587").strip() or "587"
         try:
@@ -1255,30 +1376,12 @@ class LabDashboardNode:
         smtp_from = os.getenv("SMTP_FROM", "").strip() or smtp_user or "noreply@amrita-lab-utility.local"
         use_ssl = os.getenv("SMTP_USE_SSL", "").strip().lower() in ("1", "true", "yes", "on")
         use_tls = os.getenv("SMTP_USE_TLS", "1").strip().lower() not in ("0", "false", "no", "off")
-        allow_unauth = os.getenv("SMTP_ALLOW_UNAUTH", "").strip().lower() in ("1", "true", "yes", "on")
-
-        if (not smtp_user or not smtp_pass.strip()) and not allow_unauth:
-            raise OtpServiceUnavailableError(
-                "Email OTP service is not configured yet on the server (set SMTP_USER and SMTP_PASS in Render environment). "
-                "Contact Lab Technician Mr. Karthikeyan A (Ph: 96779 29751) or administrator."
-            )
-
-        otp_code = f"{secrets.randbelow(1_000_000):06d}"
-        otp_hash = _hash_otp(email, otp_code)
-        expires_at = time.time() + 600.0
-        created_at = now_str()
 
         msg = EmailMessage()
-        msg["Subject"] = "AIR Lab Dashboard - Student Password Reset OTP"
+        msg["Subject"] = subject
         msg["From"] = smtp_from
         msg["To"] = email
-        msg.set_content(
-            f"Hello {student_name},\n\n"
-            f"Your 6-digit OTP to reset your AIR Lab Utility Dashboard password is: {otp_code}\n\n"
-            "This OTP is valid for 10 minutes. Do not share it with anyone.\n"
-            "If you did not request a password reset, please ignore this email.\n\n"
-            "School of Artificial Intelligence - AIR Lab\n"
-        )
+        msg.set_content(body)
 
         try:
             if use_ssl:
@@ -1300,21 +1403,162 @@ class LabDashboardNode:
         except (smtplib.SMTPException, OSError) as exc:
             raise OtpServiceUnavailableError(f"Failed to send OTP email: {exc}") from exc
 
+    def request_password_reset_otp(self, raw_email: str) -> tuple[str, str]:
+        email = str(raw_email or "").strip().lower()
+        if not AMRITA_EMAIL_RE.fullmatch(email):
+            raise ValueError(
+                "Please enter your registered Amrita email (@cb.students.amrita.edu or @cb.amrita.edu)."
+            )
+
+        with self._db() as conn:
+            row = conn.execute(
+                "SELECT username, full_name FROM users WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                (email,),
+            ).fetchone()
+        if not row:
+            raise ValueError("No registered student account found for this Amrita email.")
+        student_name = str(row["full_name"] or "").strip() or email
+
+        otp_code = f"{secrets.randbelow(1_000_000):06d}"
+        otp_hash = _hash_otp(email, otp_code)
+        expires_at = time.time() + 600.0
+        created_at = now_str()
+
+        email_subject = "AIR Lab Dashboard - Student Password Reset OTP"
+        email_body = (
+            f"Hello {student_name},\n\n"
+            f"Your 6-digit OTP to reset your AIR Lab Utility Dashboard password is: {otp_code}\n\n"
+            "This OTP is valid for 10 minutes. Do not share it with anyone.\n"
+            "If you did not request a password reset, please ignore this email.\n\n"
+            "School of Artificial Intelligence - AIR Lab\n"
+        )
+
+        brevo_key = os.getenv("BREVO_API_KEY", "").strip()
+        resend_key = os.getenv("RESEND_API_KEY", "").strip()
+        apps_script_url = os.getenv("APPS_SCRIPT_MAIL_URL", "").strip()
+        smtp_user = os.getenv("SMTP_USER", "").strip()
+        smtp_pass = os.getenv("SMTP_PASS", "")
+        allow_unauth = os.getenv("SMTP_ALLOW_UNAUTH", "").strip().lower() in ("1", "true", "yes", "on")
+        smtp_configured = bool((smtp_user and smtp_pass.strip()) or allow_unauth)
+
+        otp_plain_to_store = ""
+        if brevo_key:
+            self._send_otp_via_brevo(brevo_key, email, student_name, email_subject, email_body)
+            delivery_mode = "brevo"
+            message = f"A 6-digit OTP has been sent to {email}. It is valid for 10 minutes."
+        elif resend_key:
+            self._send_otp_via_resend(resend_key, email, email_subject, email_body)
+            delivery_mode = "resend"
+            message = f"A 6-digit OTP has been sent to {email}. It is valid for 10 minutes."
+        elif apps_script_url:
+            self._send_otp_via_apps_script(apps_script_url, email, student_name, otp_code, email_subject, email_body)
+            delivery_mode = "apps_script"
+            message = f"A 6-digit OTP has been sent to {email}. It is valid for 10 minutes."
+        elif smtp_configured:
+            self._send_otp_via_smtp(email, email_subject, email_body)
+            delivery_mode = "smtp"
+            message = f"A 6-digit OTP has been sent to {email}. It is valid for 10 minutes."
+        else:
+            delivery_mode = "lab_staff_queue"
+            otp_plain_to_store = otp_code
+            message = (
+                f"6-digit Reset Code generated for {email} (valid 10 min). "
+                "Live automatic emailing isn't configured yet — ask Lab Technician Mr. Karthikeyan A "
+                "(Ph: 96779 29751) or Lab in Charge Dr. Palmani Duraisamy to read your active 6-digit code "
+                "from their dashboard, then enter it below."
+            )
+
         with self._db() as conn:
             conn.execute(
                 """
-                INSERT INTO password_reset_otps (email, otp_hash, expires_at, attempts, created_at)
-                VALUES (?, ?, ?, 0, ?)
+                INSERT INTO password_reset_otps (
+                    email, otp_hash, expires_at, attempts, created_at, otp_plain, delivery_mode
+                )
+                VALUES (?, ?, ?, 0, ?, ?, ?)
                 ON CONFLICT(email) DO UPDATE SET
                     otp_hash = excluded.otp_hash,
                     expires_at = excluded.expires_at,
                     attempts = 0,
-                    created_at = excluded.created_at
+                    created_at = excluded.created_at,
+                    otp_plain = excluded.otp_plain,
+                    delivery_mode = excluded.delivery_mode
                 """,
-                (email, otp_hash, expires_at, created_at),
+                (email, otp_hash, expires_at, created_at, otp_plain_to_store, delivery_mode),
             )
 
-        return f"A 6-digit OTP has been sent to {email}. It is valid for 10 minutes."
+        return delivery_mode, message
+
+    def reset_password_by_pin(
+        self,
+        raw_email: str,
+        raw_pin: str,
+        new_password: str,
+        confirm_password: str,
+    ) -> str:
+        email = str(raw_email or "").strip().lower()
+        pin = str(raw_pin or "").strip()
+
+        if not AMRITA_EMAIL_RE.fullmatch(email):
+            raise ValueError(
+                "Please enter your registered Amrita email (@cb.students.amrita.edu or @cb.amrita.edu)."
+            )
+        if not pin:
+            raise ValueError("Please enter your Recovery PIN.")
+        if not new_password or len(new_password) < 4:
+            raise ValueError("New password must be at least 4 characters long.")
+        if new_password != confirm_password:
+            raise ValueError("New password and confirm password do not match.")
+
+        with self._db() as conn:
+            user_row = conn.execute(
+                "SELECT username, recovery_pin_hash FROM users WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                (email,),
+            ).fetchone()
+            if not user_row:
+                raise ValueError("No registered student account found for this Amrita email.")
+            stored_pin_hash = str(user_row["recovery_pin_hash"] or "").strip()
+            if not stored_pin_hash:
+                raise ValueError(
+                    "No Recovery PIN is set for this account. Please use the 6-Digit Reset OTP option."
+                )
+            if not _verify_recovery_pin(pin, stored_pin_hash):
+                raise ValueError("Invalid Recovery PIN.")
+
+            new_salt, new_hash = _hash_password(new_password)
+            conn.execute(
+                "UPDATE users SET salt_hex = ?, hash_hex = ?, updated_at = ? WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                (new_salt, new_hash, now_str(), email),
+            )
+            conn.execute("DELETE FROM password_reset_otps WHERE email = ?", (email,))
+        return "Password reset successfully using Recovery PIN. Please sign in with your new password."
+
+    def list_pending_password_resets(self) -> list[dict[str, Any]]:
+        now_ts = time.time()
+        with self._db() as conn:
+            rows = conn.execute(
+                """
+                SELECT p.email, COALESCE(u.full_name, '') AS full_name, p.otp_plain, p.created_at, p.expires_at
+                FROM password_reset_otps p
+                LEFT JOIN users u ON LOWER(u.username) = LOWER(p.email)
+                WHERE p.otp_plain != '' AND p.expires_at > ? AND p.attempts < 5
+                ORDER BY p.created_at DESC
+                """,
+                (now_ts,),
+            ).fetchall()
+        items: list[dict[str, Any]] = []
+        for r in rows:
+            remaining_sec = max(0.0, float(r["expires_at"]) - now_ts)
+            expires_in_minutes = max(1, int((remaining_sec + 59) // 60))
+            items.append(
+                {
+                    "email": str(r["email"]),
+                    "full_name": str(r["full_name"] or r["email"]),
+                    "otp_code": str(r["otp_plain"]),
+                    "created_at": str(r["created_at"]),
+                    "expires_in_minutes": expires_in_minutes,
+                }
+            )
+        return items
 
     def verify_password_reset_otp(
         self,
@@ -1472,7 +1716,7 @@ class LabDashboardNode:
         return {
             "connect_key": key,
             "connect_key_formatted": format_connect_key(key),
-            "station_name": self._get_setting("saved_advisor_name") or "Thesis Advisor",
+            "station_name": self._get_setting("saved_advisor_name") or "Lab in Charge",
             "peer_id": self._get_setting("saved_advisor_peer_id") or "",
         }
 
@@ -1484,8 +1728,8 @@ class LabDashboardNode:
     ) -> dict[str, str]:
         clean = normalize_connect_key(connect_key)
         if len(clean) != 9:
-            raise ValueError("Thesis Advisor ID must be a 9-digit Connect Key.")
-        name = station_name.strip() or "Thesis Advisor"
+            raise ValueError("Lab in Charge ID must be a 9-digit Connect Key.")
+        name = station_name.strip() or "Lab in Charge"
         with self.lock:
             self._set_setting("saved_advisor_key", clean)
             self._set_setting("saved_advisor_name", name[:60])
@@ -1506,7 +1750,7 @@ class LabDashboardNode:
             self._set_setting("saved_advisor_peer_id", "")
 
     def _resolve_peer_access(self, peer_role: str, peer_connect_key: str, peer_name: str, peer_id: str) -> str:
-        """Enforce Saved Thesis Advisor ID on the Lab Technician PC.
+        """Enforce Saved Lab in Charge ID on the Lab Technician PC.
 
         - First Advisor connection auto-saves that Advisor's 9-digit ID.
         - Any subsequent peer with a DIFFERENT ID is treated as 'user' until the Lab Technician promotes it.
@@ -1518,7 +1762,7 @@ class LabDashboardNode:
         if not saved:
             if peer_role == "advisor" and len(clean_key) == 9:
                 self._set_setting("saved_advisor_key", clean_key)
-                self._set_setting("saved_advisor_name", (peer_name or "Thesis Advisor")[:60])
+                self._set_setting("saved_advisor_name", (peer_name or "Lab in Charge")[:60])
                 self._set_setting("saved_advisor_peer_id", peer_id)
                 return "advisor"
             return "advisor" if peer_role == "advisor" else "user"
@@ -2605,7 +2849,7 @@ class LabDashboardNode:
         with self.lock:
             peer = dict(self.connected_peer) if self.connected_peer else None
         if not self.cloud_mode and not is_student and not peer:
-            raise ValueError("Not connected to a Thesis Advisor PC. Send and accept a Wi-Fi connection request first.")
+            raise ValueError("Not connected to a Lab in Charge PC. Send and accept a Wi-Fi connection request first.")
 
         person_name = str(data.get("person_name", "")).strip() or (session_user.get("full_name", "") if is_student and session_user else "")
         roll_number = str(data.get("roll_number", "")).strip() or (session_user.get("roll_number", "") if is_student and session_user else "")
@@ -2721,7 +2965,7 @@ class LabDashboardNode:
                     ),
                 )
 
-        # Push immediately to connected Thesis Advisor PC ONLY if already past first-level approval (status == PENDING)
+        # Push immediately to connected Lab in Charge PC ONLY if already past first-level approval (status == PENDING)
         if not is_student and peer and self.role == "technician":
             pushed = self._push_request_to_peer(record, peer)
             if pushed:
@@ -2741,7 +2985,7 @@ class LabDashboardNode:
         note: str = "",
         session_token: str | None = None,
     ) -> dict[str, Any]:
-        """First-level approval on the Lab Technician (admin) page before forwarding to Thesis Advisor."""
+        """First-level approval on the Lab Technician (admin) page before forwarding to Lab in Charge."""
         session_user = self.get_session_user(session_token) if session_token else None
         effective_role = session_user.get("role", self.role) if session_user else self.role
         if effective_role != "technician":
@@ -2783,7 +3027,7 @@ class LabDashboardNode:
                     conn.execute("SELECT * FROM utility_requests WHERE request_code = ?", (code_clean,)).fetchone()
                 )
 
-            # First-level approval: promote PENDING_TECH -> PENDING so it forwards to Thesis Advisor
+            # First-level approval: promote PENDING_TECH -> PENDING so it forwards to Lab in Charge
             conn.execute(
                 """
                 UPDATE utility_requests
@@ -2872,7 +3116,7 @@ class LabDashboardNode:
         session_user = self.get_session_user(session_token) if session_token else None
         effective_role = session_user.get("role", self.role) if session_user else self.role
         if effective_role != "advisor":
-            raise ValueError("Switch role to 'Thesis Advisor' to approve or reject requests.")
+            raise ValueError("Switch role to 'Lab in Charge' to approve or reject requests.")
         decision_upper = decision.strip().upper()
         if decision_upper not in ("APPROVED", "REJECTED"):
             raise ValueError("Decision must be APPROVED or REJECTED.")
@@ -3069,7 +3313,7 @@ class LabDashboardNode:
             self.write_approved_csv()
             return self.csv_path.read_bytes()
 
-        # Thesis Advisor role: fetch live CSV directly from connected Lab Technician PC if reachable
+        # Lab in Charge role: fetch live CSV directly from connected Lab Technician PC if reachable
         with self.lock:
             peer = dict(self.connected_peer) if self.connected_peer else None
         if peer:
@@ -3188,7 +3432,7 @@ class LabDashboardNode:
             outgoing = dict(self.outgoing_request) if self.outgoing_request else None
             last_scan = dict(self.last_network_scan) if self.last_network_scan else None
 
-        return {
+        state_payload: dict[str, Any] = {
             "app_title": APP_TITLE,
             "version": APP_VERSION,
             "cloud_mode": self.cloud_mode,
@@ -3224,6 +3468,9 @@ class LabDashboardNode:
                 "approved_rows": approved_count,
             },
         }
+        if session_user and active_role in ("technician", "advisor"):
+            state_payload["pending_password_resets"] = self.list_pending_password_resets()
+        return state_payload
 
     def start_background_workers(self) -> None:
         if self.cloud_mode:
@@ -3493,8 +3740,11 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
 
             if path == "/api/auth/forgot-password/request-otp":
                 try:
-                    message = node.request_password_reset_otp(str(body.get("email", "")))
-                    self._send_json(HTTPStatus.OK, {"ok": True, "message": message})
+                    delivery_mode, message = node.request_password_reset_otp(str(body.get("email", "")))
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"ok": True, "delivery_mode": delivery_mode, "message": message},
+                    )
                 except OtpServiceUnavailableError as exc:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": str(exc)})
                 except Exception as exc:
@@ -3506,6 +3756,19 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                     message = node.verify_password_reset_otp(
                         raw_email=str(body.get("email", "")),
                         raw_otp=str(body.get("otp", "")),
+                        new_password=str(body.get("new_password", "")),
+                        confirm_password=str(body.get("confirm_password", "")),
+                    )
+                    self._send_json(HTTPStatus.OK, {"ok": True, "message": message})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/auth/forgot-password/reset-by-pin":
+                try:
+                    message = node.reset_password_by_pin(
+                        raw_email=str(body.get("email", "")),
+                        raw_pin=str(body.get("recovery_pin", "")),
                         new_password=str(body.get("new_password", "")),
                         confirm_password=str(body.get("confirm_password", "")),
                     )
@@ -3602,7 +3865,7 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                         HTTPStatus.FORBIDDEN,
                         {
                             "ok": False,
-                            "error": "This PC is connected as a regular User, not the saved Thesis Advisor. Only the Lab Technician can set it as Thesis Advisor.",
+                            "error": "This PC is connected as a regular User, not the saved Lab in Charge. Only the Lab Technician can set it as Lab in Charge.",
                         },
                     )
                     return
@@ -3647,7 +3910,7 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
                 return
 
-            # Staff-only endpoints (Lab Technician / Thesis Advisor)
+            # Staff-only endpoints (Lab Technician / Lab in Charge)
             if not self._require_staff_auth(parsed):
                 return
 
@@ -3957,7 +4220,7 @@ def main(argv: list[str] | None = None) -> int:
         f"  {APP_TITLE} v{APP_VERSION}",
         "=" * 68,
         f"  Station Name   : {node.station_name}",
-        f"  Current Role   : {'Lab Technician' if node.role == 'technician' else 'Thesis Advisor (Lab Advisor)'}",
+        f"  Current Role   : {'Lab Technician' if node.role == 'technician' else 'Lab in Charge'}",
         f"  Local URL      : {local_url}",
         f"  Wi-Fi LAN IP   : {', '.join(f'{ip}:{node.http_port}' for ip in lan_ips)}",
         f"  Approved CSV   : {node.csv_path}",
