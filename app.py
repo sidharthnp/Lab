@@ -95,10 +95,18 @@ CSV_COLUMNS = [
     "start_time",
     "schedule_when",
     "remarks",
+    "filament_type",
+    "filament_weight",
+    "estimated_print_time",
     "technician_station",
     "advisor_station",
     "advisor_note",
 ]
+
+
+def _is_3d_printer_utility(name: str) -> bool:
+    lower = str(name or "").strip().lower()
+    return "bambu" in lower or "3d printer" in lower or "3d_printer" in lower
 
 
 def resolve_paths(custom_data_dir: str | None = None) -> tuple[Path, Path, Path]:
@@ -916,6 +924,18 @@ class LabDashboardNode:
                     mobile_number TEXT NOT NULL DEFAULT '',
                     in_time TEXT NOT NULL DEFAULT '',
                     recovery_pin_hash TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT '',
+                    account_status TEXT NOT NULL DEFAULT 'Active',
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS equipment_specs (
+                    spec_id TEXT PRIMARY KEY,
+                    image_filename TEXT NOT NULL,
+                    display_name TEXT NOT NULL,
+                    sort_order INTEGER NOT NULL,
+                    category TEXT NOT NULL,
+                    spec_json TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
 
@@ -964,18 +984,31 @@ class LabDashboardNode:
                     advisor_station TEXT NOT NULL DEFAULT '',
                     advisor_note TEXT NOT NULL DEFAULT '',
                     decided_at TEXT NOT NULL DEFAULT '',
+                    filament_type TEXT NOT NULL DEFAULT '',
+                    filament_weight TEXT NOT NULL DEFAULT '',
+                    estimated_print_time TEXT NOT NULL DEFAULT '',
                     synced_to_peer INTEGER NOT NULL DEFAULT 0
                 );
                 """
             )
             # Backward-compatible schema migrations for existing SQLite databases
             user_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-            for col in ("full_name", "roll_number", "mobile_number", "in_time", "recovery_pin_hash"):
+            for col, col_def in (
+                ("full_name", "TEXT NOT NULL DEFAULT ''"),
+                ("roll_number", "TEXT NOT NULL DEFAULT ''"),
+                ("mobile_number", "TEXT NOT NULL DEFAULT ''"),
+                ("in_time", "TEXT NOT NULL DEFAULT ''"),
+                ("recovery_pin_hash", "TEXT NOT NULL DEFAULT ''"),
+                ("created_at", "TEXT NOT NULL DEFAULT ''"),
+                ("account_status", "TEXT NOT NULL DEFAULT 'Active'"),
+            ):
                 if col not in user_cols:
                     try:
-                        conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+                        conn.execute(f"ALTER TABLE users ADD COLUMN {col} {col_def}")
                     except sqlite3.OperationalError:
                         pass
+            conn.execute("UPDATE users SET created_at = updated_at WHERE created_at = '' AND updated_at != ''")
+            conn.execute("UPDATE users SET account_status = 'Active' WHERE account_status = ''")
             otp_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(password_reset_otps)").fetchall()}
             for col, col_def in (
                 ("otp_plain", "TEXT NOT NULL DEFAULT ''"),
@@ -987,19 +1020,30 @@ class LabDashboardNode:
                     except sqlite3.OperationalError:
                         pass
             req_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(utility_requests)").fetchall()}
-            for col in ("submitted_by", "advisor_name", "department", "in_time", "start_time"):
+            for col in (
+                "submitted_by",
+                "advisor_name",
+                "department",
+                "in_time",
+                "start_time",
+                "filament_type",
+                "filament_weight",
+                "estimated_print_time",
+            ):
                 if col not in req_cols:
                     conn.execute(f"ALTER TABLE utility_requests ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
 
             for uname, default_pw, urole in DEFAULT_ACCOUNTS:
                 salt_hex, hash_hex = _hash_password(default_pw)
+                ts_now = now_str()
                 conn.execute(
                     """
-                    INSERT OR IGNORE INTO users (username, role, salt_hex, hash_hex, updated_at)
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT OR IGNORE INTO users (username, role, salt_hex, hash_hex, created_at, account_status, updated_at)
+                    VALUES (?, ?, ?, ?, ?, 'Active', ?)
                     """,
-                    (uname, urole, salt_hex, hash_hex, now_str()),
+                    (uname, urole, salt_hex, hash_hex, ts_now, ts_now),
                 )
+            self._load_and_upsert_equipment_specs(conn)
 
     def _get_setting(self, key: str) -> str | None:
         with self._db() as conn:
@@ -1055,12 +1099,176 @@ class LabDashboardNode:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def _resolve_equipment_specs_path(self) -> Path | None:
+        candidates = [
+            self.asset_dir / "equipment_specs.json",
+            Path(__file__).resolve().parent / "equipment_specs.json",
+            self.data_dir / "equipment_specs.json",
+        ]
+        for candidate in candidates:
+            if candidate.exists() and candidate.is_file():
+                return candidate
+        return None
+
+    def _load_and_upsert_equipment_specs(self, conn: sqlite3.Connection) -> None:
+        spec_path = self._resolve_equipment_specs_path()
+        if not spec_path:
+            return
+        try:
+            raw_obj = json.loads(spec_path.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        items = raw_obj.get("equipments") if isinstance(raw_obj, dict) else raw_obj
+        if not isinstance(items, list):
+            return
+        ts = now_str()
+        for idx, item in enumerate(items, start=1):
+            if not isinstance(item, dict):
+                continue
+            spec_id = str(item.get("spec_id", "")).strip()
+            image_filename = str(item.get("image_filename", "")).strip()
+            display_name = str(item.get("display_name", "")).strip()
+            if not spec_id or not image_filename or not display_name:
+                continue
+            sort_order = int(item.get("sort_order") or idx)
+            category = str(item.get("category", "")).strip()
+            stored_payload = {
+                "is_3d_printer": bool(item.get("is_3d_printer", False)),
+                "student_instruction": str(item.get("student_instruction", "") or ""),
+                "is_composite": bool(item.get("is_composite", False)),
+                "aliases": [str(a) for a in (item.get("aliases") or []) if str(a).strip()],
+                "spec": item.get("spec") if isinstance(item.get("spec"), dict) else {},
+            }
+            conn.execute(
+                """
+                INSERT INTO equipment_specs (
+                    spec_id, image_filename, display_name, sort_order, category, spec_json, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(spec_id) DO UPDATE SET
+                    image_filename = excluded.image_filename,
+                    display_name = excluded.display_name,
+                    sort_order = excluded.sort_order,
+                    category = excluded.category,
+                    spec_json = excluded.spec_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    spec_id,
+                    image_filename,
+                    display_name,
+                    sort_order,
+                    category,
+                    json.dumps(stored_payload, ensure_ascii=False),
+                    ts,
+                ),
+            )
+
+    def list_equipment_specs(self) -> list[dict[str, Any]]:
+        with self._db() as conn:
+            rows = conn.execute(
+                "SELECT spec_id, image_filename, display_name, sort_order, category, spec_json, updated_at "
+                "FROM equipment_specs ORDER BY sort_order ASC, spec_id ASC"
+            ).fetchall()
+        specs: list[dict[str, Any]] = []
+        for r in rows:
+            try:
+                meta = json.loads(str(r["spec_json"] or "{}"))
+            except json.JSONDecodeError:
+                meta = {}
+            if not isinstance(meta, dict):
+                meta = {}
+            image_filename = str(r["image_filename"])
+            display_name = str(r["display_name"])
+            spec_obj = meta.get("spec") if isinstance(meta.get("spec"), dict) else {}
+            specs.append(
+                {
+                    "spec_id": str(r["spec_id"]),
+                    "sort_order": int(r["sort_order"]),
+                    "image_filename": image_filename,
+                    "display_name": display_name,
+                    "name": display_name,
+                    "category": str(r["category"]),
+                    "is_3d_printer": bool(meta.get("is_3d_printer", False)),
+                    "student_instruction": str(meta.get("student_instruction", "") or ""),
+                    "is_composite": bool(meta.get("is_composite", False)),
+                    "aliases": list(meta.get("aliases") or []),
+                    "spec": spec_obj,
+                    "image_url": f"/api/equipment/image/{urllib.parse.quote(image_filename)}",
+                    "updated_at": str(r["updated_at"]),
+                }
+            )
+        return specs
+
+    def _equipment_match_keys(self, utility_name: str) -> list[str]:
+        target = str(utility_name or "").strip().lower()
+        if not target:
+            return []
+        for item in self.list_equipment_specs():
+            image_filename = item["image_filename"]
+            stem = Path(image_filename).stem
+            keys = {
+                item["display_name"].strip().lower(),
+                image_filename.strip().lower(),
+                stem.strip().lower(),
+                stem.replace("_", " ").strip().lower(),
+                item["spec_id"].strip().lower(),
+            }
+            for alias in item.get("aliases", []):
+                a = str(alias).strip().lower()
+                if a:
+                    keys.add(a)
+            if target in keys:
+                return sorted(keys)
+        return [target]
+
     def list_equipment(self) -> list[dict[str, Any]]:
         active_map: dict[str, dict[str, Any]] = {}
         for bk in self.list_active_bookings():
             active_map[str(bk["equipment_name"]).strip().lower()] = bk
 
-        items: list[dict[str, Any]] = []
+        specs = self.list_equipment_specs()
+        if specs:
+            items: list[dict[str, Any]] = []
+            for item in specs:
+                image_filename = item["image_filename"]
+                display_name = item["display_name"]
+                aliases = [str(a) for a in item.get("aliases", []) if str(a).strip()]
+                stem = Path(image_filename).stem
+                match_keys = {
+                    display_name.strip().lower(),
+                    image_filename.strip().lower(),
+                    stem.strip().lower(),
+                    stem.replace("_", " ").strip().lower(),
+                    item["spec_id"].strip().lower(),
+                }
+                for alias in aliases:
+                    match_keys.add(alias.strip().lower())
+                bk = None
+                for key in match_keys:
+                    if key in active_map:
+                        bk = active_map[key]
+                        break
+                items.append(
+                    {
+                        "spec_id": item["spec_id"],
+                        "sort_order": item["sort_order"],
+                        "name": display_name,
+                        "display_name": display_name,
+                        "filename": image_filename,
+                        "category": item["category"],
+                        "is_3d_printer": item["is_3d_printer"],
+                        "student_instruction": item["student_instruction"],
+                        "is_composite": item["is_composite"],
+                        "aliases": aliases,
+                        "spec": item["spec"],
+                        "image_url": item["image_url"],
+                        "booked": bk is not None,
+                        "booking": bk,
+                    }
+                )
+            return items
+
+        items = []
         if self.equipment_dir.exists() and self.equipment_dir.is_dir():
             for entry in sorted(self.equipment_dir.iterdir(), key=lambda p: p.name.lower()):
                 if not entry.is_file():
@@ -1152,6 +1360,7 @@ class LabDashboardNode:
 
         salt_hex, hash_hex = _hash_password(password)
         recovery_pin_hash = _hash_recovery_pin(recovery_pin) if recovery_pin else ""
+        created_at = now_str()
         with self._db() as conn:
             existing = conn.execute(
                 "SELECT 1 FROM users WHERE LOWER(username) = LOWER(?)",
@@ -1162,8 +1371,9 @@ class LabDashboardNode:
             conn.execute(
                 """
                 INSERT INTO users (
-                    username, role, salt_hex, hash_hex, full_name, roll_number, mobile_number, in_time, recovery_pin_hash, updated_at
-                ) VALUES (?, 'student', ?, ?, ?, ?, ?, ?, ?, ?)
+                    username, role, salt_hex, hash_hex, full_name, roll_number, mobile_number,
+                    in_time, recovery_pin_hash, created_at, account_status, updated_at
+                ) VALUES (?, 'student', ?, ?, ?, ?, ?, ?, ?, ?, 'Active', ?)
                 """,
                 (
                     raw_email,
@@ -1174,7 +1384,8 @@ class LabDashboardNode:
                     mobile_number[:25],
                     in_time[:20],
                     recovery_pin_hash,
-                    now_str(),
+                    created_at,
+                    created_at,
                 ),
             )
 
@@ -2913,15 +3124,20 @@ class LabDashboardNode:
             "advisor_station": "",
             "advisor_note": "",
             "decided_at": "",
+            "filament_type": "",
+            "filament_weight": "",
+            "estimated_print_time": "",
             "synced_to_peer": 0,
         }
 
         should_book_equipment = bool(utility and utility.lower() != "others" and start_time)
+        match_keys = self._equipment_match_keys(utility) if should_book_equipment else []
         with self._db() as conn:
-            if should_book_equipment:
+            if should_book_equipment and match_keys:
+                placeholders = ",".join("?" for _ in match_keys)
                 existing_bk = conn.execute(
-                    "SELECT start_time, booked_by_name FROM equipment_bookings WHERE LOWER(equipment_name) = LOWER(?) AND status = 'BOOKED' LIMIT 1",
-                    (utility,),
+                    f"SELECT start_time, booked_by_name FROM equipment_bookings WHERE LOWER(equipment_name) IN ({placeholders}) AND status = 'BOOKED' LIMIT 1",
+                    tuple(match_keys),
                 ).fetchone()
                 if existing_bk:
                     raise ValueError(
@@ -2933,11 +3149,13 @@ class LabDashboardNode:
                 INSERT INTO utility_requests (
                     request_code, created_at, person_name, roll_number, mobile_number,
                     advisor_name, department, in_time, purpose, utility, start_time, schedule_when, remarks, technician_station,
-                    origin_role, submitted_by, status, advisor_station, advisor_note, decided_at, synced_to_peer
+                    origin_role, submitted_by, status, advisor_station, advisor_note, decided_at,
+                    filament_type, filament_weight, estimated_print_time, synced_to_peer
                 ) VALUES (
                     :request_code, :created_at, :person_name, :roll_number, :mobile_number,
                     :advisor_name, :department, :in_time, :purpose, :utility, :start_time, :schedule_when, :remarks, :technician_station,
-                    :origin_role, :submitted_by, :status, :advisor_station, :advisor_note, :decided_at, :synced_to_peer
+                    :origin_role, :submitted_by, :status, :advisor_station, :advisor_note, :decided_at,
+                    :filament_type, :filament_weight, :estimated_print_time, :synced_to_peer
                 )
                 """,
                 record,
@@ -2984,6 +3202,9 @@ class LabDashboardNode:
         action: str,
         note: str = "",
         session_token: str | None = None,
+        filament_type: str = "",
+        filament_weight: str = "",
+        estimated_print_time: str = "",
     ) -> dict[str, Any]:
         """First-level approval on the Lab Technician (admin) page before forwarding to Lab in Charge."""
         session_user = self.get_session_user(session_token) if session_token else None
@@ -3027,14 +3248,27 @@ class LabDashboardNode:
                     conn.execute("SELECT * FROM utility_requests WHERE request_code = ?", (code_clean,)).fetchone()
                 )
 
+            fil_type = str(filament_type or "").strip()[:120]
+            fil_weight = str(filament_weight or "").strip()[:80]
+            est_time = str(estimated_print_time or "").strip()[:80]
+            if _is_3d_printer_utility(str(row["utility"] or "")):
+                if not fil_type or not fil_weight or not est_time:
+                    raise ValueError(
+                        "For 3D Printer requests, Filament Type, Filament Weight, and Estimated Printing Time are mandatory."
+                    )
+
             # First-level approval: promote PENDING_TECH -> PENDING so it forwards to Lab in Charge
             conn.execute(
                 """
                 UPDATE utility_requests
-                SET status = 'PENDING', synced_to_peer = 0
+                SET status = 'PENDING',
+                    filament_type = ?,
+                    filament_weight = ?,
+                    estimated_print_time = ?,
+                    synced_to_peer = 0
                 WHERE request_code = ?
                 """,
-                (code_clean,),
+                (fil_type, fil_weight, est_time, code_clean),
             )
             updated = dict(
                 conn.execute("SELECT * FROM utility_requests WHERE request_code = ?", (code_clean,)).fetchone()
@@ -3081,9 +3315,10 @@ class LabDashboardNode:
                     """
                     INSERT INTO utility_requests (
                         request_code, created_at, person_name, roll_number, mobile_number,
-                        advisor_name, department, purpose, utility, schedule_when, remarks, technician_station,
-                        origin_role, status, advisor_station, advisor_note, decided_at, synced_to_peer
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                        advisor_name, department, in_time, purpose, utility, start_time, schedule_when, remarks, technician_station,
+                        origin_role, submitted_by, status, advisor_station, advisor_note, decided_at,
+                        filament_type, filament_weight, estimated_print_time, synced_to_peer
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                     """,
                     (
                         req_code,
@@ -3093,16 +3328,22 @@ class LabDashboardNode:
                         str(record.get("mobile_number", "")),
                         str(record.get("advisor_name", "")),
                         str(record.get("department", "")),
+                        str(record.get("in_time", "")),
                         str(record.get("purpose", "")),
                         str(record.get("utility", "")),
+                        str(record.get("start_time", "")),
                         str(record.get("schedule_when", "")),
                         str(record.get("remarks", "")),
                         str(record.get("technician_station", "")),
                         "peer",
+                        str(record.get("submitted_by", "")),
                         str(record.get("status", "PENDING")),
                         str(record.get("advisor_station", "")),
                         str(record.get("advisor_note", "")),
                         str(record.get("decided_at", "")),
+                        str(record.get("filament_type", "")),
+                        str(record.get("filament_weight", "")),
+                        str(record.get("estimated_print_time", "")),
                     ),
                 )
 
@@ -3207,9 +3448,10 @@ class LabDashboardNode:
                     """
                     INSERT INTO utility_requests (
                         request_code, created_at, person_name, roll_number, mobile_number,
-                        advisor_name, department, purpose, utility, schedule_when, remarks, technician_station,
-                        origin_role, status, advisor_station, advisor_note, decided_at, synced_to_peer
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'technician', ?, ?, ?, ?, 1)
+                        advisor_name, department, in_time, purpose, utility, start_time, schedule_when, remarks, technician_station,
+                        origin_role, submitted_by, status, advisor_station, advisor_note, decided_at,
+                        filament_type, filament_weight, estimated_print_time, synced_to_peer
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'technician', ?, ?, ?, ?, ?, ?, ?, ?, 1)
                     """,
                     (
                         req_code,
@@ -3219,15 +3461,21 @@ class LabDashboardNode:
                         str(decision_data.get("mobile_number", "")),
                         str(decision_data.get("advisor_name", "")),
                         str(decision_data.get("department", "")),
+                        str(decision_data.get("in_time", "")),
                         str(decision_data.get("purpose", "")),
                         str(decision_data.get("utility", "")),
+                        str(decision_data.get("start_time", "")),
                         str(decision_data.get("schedule_when", "")),
                         str(decision_data.get("remarks", "")),
                         str(decision_data.get("technician_station", "")),
+                        str(decision_data.get("submitted_by", "")),
                         status,
                         str(decision_data.get("advisor_station", "")),
                         str(decision_data.get("advisor_note", "")),
                         str(decision_data.get("decided_at", now_str())),
+                        str(decision_data.get("filament_type", "")),
+                        str(decision_data.get("filament_weight", "")),
+                        str(decision_data.get("estimated_print_time", "")),
                     ),
                 )
 
@@ -3261,6 +3509,9 @@ class LabDashboardNode:
                     "start_time": r["start_time"] if "start_time" in r.keys() else "",
                     "schedule_when": r["schedule_when"],
                     "remarks": r["remarks"],
+                    "filament_type": r["filament_type"] if "filament_type" in r.keys() else "",
+                    "filament_weight": r["filament_weight"] if "filament_weight" in r.keys() else "",
+                    "estimated_print_time": r["estimated_print_time"] if "estimated_print_time" in r.keys() else "",
                     "technician_station": r["technician_station"],
                     "advisor_station": r["advisor_station"],
                     "advisor_note": r["advisor_note"],
@@ -3397,6 +3648,61 @@ class LabDashboardNode:
                         (row["request_code"],),
                     )
 
+    def list_registered_students(self) -> list[dict[str, Any]]:
+        with self._db() as conn:
+            rows = conn.execute(
+                """
+                SELECT username, full_name, roll_number, mobile_number,
+                       COALESCE(NULLIF(created_at, ''), updated_at) AS created_at,
+                       COALESCE(NULLIF(account_status, ''), 'Active') AS account_status,
+                       recovery_pin_hash
+                FROM users
+                WHERE role = 'student'
+                ORDER BY COALESCE(NULLIF(created_at, ''), updated_at) DESC, rowid DESC
+                """
+            ).fetchall()
+        return [
+            {
+                "username": str(r["username"]),
+                "full_name": str(r["full_name"] or ""),
+                "roll_number": str(r["roll_number"] or ""),
+                "mobile_number": str(r["mobile_number"] or ""),
+                "created_at": str(r["created_at"] or ""),
+                "account_status": str(r["account_status"] or "Active"),
+                "has_recovery_pin": bool(str(r["recovery_pin_hash"] or "").strip()),
+            }
+            for r in rows
+        ]
+
+    @staticmethod
+    def _build_pending_notifications(active_role: str, requests_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if active_role not in ("technician", "advisor"):
+            return []
+        target_status = "PENDING_TECH" if active_role == "technician" else "PENDING"
+        notifications: list[dict[str, Any]] = []
+        for r in requests_list:
+            if str(r.get("status", "")) != target_status:
+                continue
+            utility_name = str(r.get("utility", ""))
+            is_3d = _is_3d_printer_utility(utility_name)
+            item: dict[str, Any] = {
+                "stage": target_status,
+                "request_code": str(r.get("request_code", "")),
+                "person_name": str(r.get("person_name", "")),
+                "roll_number": str(r.get("roll_number", "")),
+                "utility": utility_name,
+                "start_time": str(r.get("start_time") or r.get("schedule_when") or ""),
+                "purpose": str(r.get("purpose", "")),
+                "created_at": str(r.get("created_at", "")),
+                "is_3d_printer": is_3d,
+            }
+            if active_role == "advisor" and is_3d:
+                item["filament_type"] = str(r.get("filament_type", "") or "")
+                item["filament_weight"] = str(r.get("filament_weight", "") or "")
+                item["estimated_print_time"] = str(r.get("estimated_print_time", "") or "")
+            notifications.append(item)
+        return notifications
+
     def get_dashboard_state(self, token: str | None = None) -> dict[str, Any]:
         session_user = self.get_session_user(token) if token else None
         active_role = session_user["role"] if session_user else self.role
@@ -3414,6 +3720,7 @@ class LabDashboardNode:
                 "equipment_list": self.list_equipment(),
                 "start_time_options": list(START_TIME_OPTIONS),
                 "utility_requests": my_requests,
+                "pending_notifications": [],
                 "counts": {
                     "total": len(my_requests),
                     "pending": sum(1 for r in my_requests if r["status"] in ("PENDING", "PENDING_TECH")),
@@ -3456,6 +3763,7 @@ class LabDashboardNode:
             "outgoing_request": outgoing,
             "connected_peer": self.public_peer_view(),
             "utility_requests": requests_list,
+            "pending_notifications": self._build_pending_notifications(active_role, requests_list),
             "counts": {
                 "total": len(requests_list),
                 "pending": pending_count,
@@ -3470,6 +3778,8 @@ class LabDashboardNode:
         }
         if session_user and active_role in ("technician", "advisor"):
             state_payload["pending_password_resets"] = self.list_pending_password_resets()
+        if session_user and active_role == "technician":
+            state_payload["registered_students"] = self.list_registered_students()
         return state_payload
 
     def start_background_workers(self) -> None:
@@ -3646,6 +3956,16 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                         "ok": True,
                         "equipment_list": node.list_equipment(),
                         "start_time_options": list(START_TIME_OPTIONS),
+                    },
+                )
+                return
+
+            if path == "/api/equipment/specs":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "specs": node.list_equipment_specs(),
                     },
                 )
                 return
@@ -4050,6 +4370,9 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                         action=str(body.get("action", "")),
                         note=str(body.get("note", "")),
                         session_token=tok,
+                        filament_type=str(body.get("filament_type", "")),
+                        filament_weight=str(body.get("filament_weight", "")),
+                        estimated_print_time=str(body.get("estimated_print_time", "")),
                     )
                     self._send_json(
                         HTTPStatus.OK,
