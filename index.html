@@ -73,8 +73,7 @@
       position: fixed;
       inset: 0;
       background:
-        radial-gradient(ellipse at 18% 18%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.84) 36%, rgba(255, 255, 255, 0.08) 68%),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.14) 55%, rgba(122, 5, 45, 0.08) 100%);
+        radial-gradient(ellipse 46% 42% at 15% 12%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.56) 48%, rgba(255, 255, 255, 0) 85%);
       z-index: 1;
       pointer-events: none;
     }
@@ -323,14 +322,16 @@
       align-items: center;
     }
 
-    .input-icon-wrap input {
-      padding-left: 42px;
+    .input-icon-wrap input[type="text"],
+    .input-icon-wrap input[type="password"] {
+      padding: 11px 16px 11px 42px;
       border-radius: 999px;
       background: #f8fafc;
     }
 
-    .input-icon-wrap input.has-trailing {
-      padding-right: 42px;
+    .input-icon-wrap input[type="text"].has-trailing,
+    .input-icon-wrap input[type="password"].has-trailing {
+      padding-right: 44px;
     }
 
     .pwd-eye-btn {
