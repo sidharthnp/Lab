@@ -1103,28 +1103,28 @@
       </div>
     </section>
 
+    <!-- Full-Width Scrollable Equipment Photo Tray (Visible to All Roles) -->
+    <section class="card" id="equipmentPhotoTrayCard">
+      <div class="card-header">
+        <div>
+          <h3>Lab Equipment Gallery</h3>
+          <div id="equipmentTraySubtitle" style="font-size:12px;color:var(--muted);margin-top:2px;">
+            Scroll with the <strong>Left / Right arrows</strong> (or keyboard <code>←</code> / <code>→</code> keys) and click any available equipment to select it.
+          </div>
+        </div>
+        <span class="badge badge-connected" id="equipmentCountBadge">0 Equipments</span>
+      </div>
+      <div class="tray-shell">
+        <button type="button" class="tray-arrow-btn" onclick="scrollEquipmentTray(-1)" aria-label="Scroll Left" title="Scroll Left (←)">&#8249;</button>
+        <div id="equipmentPhotoTray" class="equipment-tray" tabindex="0"></div>
+        <button type="button" class="tray-arrow-btn" onclick="scrollEquipmentTray(1)" aria-label="Scroll Right" title="Scroll Right (→)">&#8250;</button>
+      </div>
+    </section>
+
     <!-- ============================================================ -->
     <!-- ROLE 3: STUDENT SELF-SERVICE PORTAL                          -->
     <!-- ============================================================ -->
     <div id="studentSection" class="hidden">
-      <!-- Full-Width Scrollable Equipment Photo Tray -->
-      <section class="card" id="equipmentPhotoTrayCard">
-        <div class="card-header">
-          <div>
-            <h3>Lab Equipment Gallery</h3>
-            <div style="font-size:12px;color:var(--muted);margin-top:2px;">
-              Scroll with the <strong>Left / Right arrows</strong> (or keyboard <code>←</code> / <code>→</code> keys) and click any available equipment to select it.
-            </div>
-          </div>
-          <span class="badge badge-connected" id="equipmentCountBadge">0 Equipments</span>
-        </div>
-        <div class="tray-shell">
-          <button type="button" class="tray-arrow-btn" onclick="scrollEquipmentTray(-1)" aria-label="Scroll Left" title="Scroll Left (←)">&#8249;</button>
-          <div id="equipmentPhotoTray" class="equipment-tray" tabindex="0"></div>
-          <button type="button" class="tray-arrow-btn" onclick="scrollEquipmentTray(1)" aria-label="Scroll Right" title="Scroll Right (→)">&#8250;</button>
-        </div>
-      </section>
-
       <div class="grid-2">
         <!-- Left: Student Apply Form -->
         <section class="card">
@@ -1571,10 +1571,12 @@
       tray.scrollBy({ left: direction * 230, behavior: "smooth" });
     }
 
-    // Keyboard Left/Right arrow scrolling for Equipment Photo Tray
+    // Keyboard Left/Right arrow scrolling for Equipment Photo Tray (all logged-in roles)
     document.addEventListener("keydown", (e) => {
-      const studentSec = document.getElementById("studentSection");
-      if (!studentSec || studentSec.classList.contains("hidden")) return;
+      const appView = document.getElementById("appView");
+      if (!appView || appView.classList.contains("hidden")) return;
+      const rpModal = document.getElementById("resetPasswordModal");
+      if (rpModal && !rpModal.classList.contains("hidden")) return;
       const tag = (document.activeElement?.tagName || "").toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "ArrowRight") {
@@ -1585,16 +1587,38 @@
     });
 
     function selectEquipmentFromTray(eqName, isBooked) {
-      if (isBooked) {
-        showToast(`"${eqName}" is currently booked until released by the Lab Technician.`, "error");
+      const role = currentState?.role || "student";
+      const eq = (currentState?.equipment_list || []).find(item => item.name === eqName);
+      if (role === "student") {
+        if (isBooked) {
+          showToast(`"${eqName}" is currently booked until released by the Lab Technician.`, "error");
+          return;
+        }
+        const sel = document.getElementById("stUtility");
+        if (sel) {
+          sel.value = eqName;
+          onStudentEquipmentChange();
+        }
+        renderStudentEquipmentTray(currentState?.equipment_list || []);
         return;
       }
-      const sel = document.getElementById("stUtility");
-      if (sel) {
-        sel.value = eqName;
-        onStudentEquipmentChange();
+      if (role === "technician") {
+        if (isBooked) {
+          showToast(`"${eqName}" is booked since ${eq?.booking?.start_time || "—"} by ${eq?.booking?.booked_by_name || "a student"}. Release it under Active Equipment Slot Bookings.`, "info");
+          return;
+        }
+        const reqUtilityEl = document.getElementById("reqUtility");
+        if (reqUtilityEl) reqUtilityEl.value = eqName;
+        renderStudentEquipmentTray(currentState?.equipment_list || []);
+        showToast(`Selected "${eqName}" in Utility / Equipment.`, "info");
+        return;
       }
-      renderStudentEquipmentTray(currentState?.equipment_list || []);
+      showToast(
+        isBooked
+          ? `"${eqName}" is booked since ${eq?.booking?.start_time || "—"} by ${eq?.booking?.booked_by_name || "a student"}.`
+          : `"${eqName}" is currently available.`,
+        "info"
+      );
     }
 
     function onStudentEquipmentChange() {
@@ -1639,12 +1663,24 @@
     function renderStudentEquipmentTray(items) {
       const tray = document.getElementById("equipmentPhotoTray");
       const badge = document.getElementById("equipmentCountBadge");
+      const subtitleEl = document.getElementById("equipmentTraySubtitle");
       const sel = document.getElementById("stUtility");
+      const role = currentState?.role || "student";
+      if (subtitleEl) {
+        const subtitleHtml = role === "technician"
+          ? 'Scroll with the <strong>Left / Right arrows</strong> (or keyboard <code>←</code> / <code>→</code> keys). Click an available equipment to fill the request form or inspect live booking status.'
+          : (role === "advisor"
+              ? 'Scroll with the <strong>Left / Right arrows</strong> (or keyboard <code>←</code> / <code>→</code> keys) to view all lab equipments and live availability.'
+              : 'Scroll with the <strong>Left / Right arrows</strong> (or keyboard <code>←</code> / <code>→</code> keys) and click any available equipment to select it.');
+        setHtmlIfChanged(subtitleEl, "eq_tray_subtitle", subtitleHtml);
+      }
       if (badge) {
         const avail = items.filter(x => !x.booked).length;
         badge.textContent = `${avail} Available / ${items.length} Total`;
       }
-      const currentVal = sel ? sel.value : "";
+      const currentVal = role === "student"
+        ? (sel ? sel.value : "")
+        : (role === "technician" ? (document.getElementById("reqUtility")?.value || "") : "");
 
       if (tray) {
         if (!items || items.length === 0) {
@@ -2187,6 +2223,8 @@
       const advSec = document.getElementById("advisorSection");
       const studentSec = document.getElementById("studentSection");
 
+      renderStudentEquipmentTray(st.equipment_list || []);
+
       if (isStudent) {
         techSec.classList.add("hidden");
         advSec.classList.add("hidden");
@@ -2464,7 +2502,6 @@
       ].filter(Boolean).join(" • ");
       document.getElementById("studentProfileSummary").textContent = summary || "Student";
 
-      renderStudentEquipmentTray(st.equipment_list || []);
       renderStartTimeGrid(st.start_time_options || []);
 
       if (!studentProfilePrefilled && u.username) {
