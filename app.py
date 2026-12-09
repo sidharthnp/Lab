@@ -82,6 +82,7 @@ AMRITA_EMAIL_RE = re.compile(r"^[a-z0-9._%+\-]+@(?:cb\.students\.amrita\.edu|cb\
 
 CSV_COLUMNS = [
     "request_code",
+    "status",
     "approved_at",
     "created_at",
     "person_name",
@@ -95,6 +96,7 @@ CSV_COLUMNS = [
     "start_time",
     "schedule_when",
     "remarks",
+    "technician_note",
     "filament_type",
     "filament_weight",
     "estimated_print_time",
@@ -135,6 +137,7 @@ ALL_REQUESTS_CSV_COLUMNS = [
     "Schedule",
     "Purpose",
     "Remarks",
+    "Technician Note",
     "Filament Type",
     "Filament Weight",
     "Estimated Print Time",
@@ -852,12 +855,13 @@ class LabDashboardNode:
         equipment_dir: str | None = None,
         auto_start_tunnel: bool = False,
         cloud_mode: bool = False,
+        csv_path: Path | None = None,
     ) -> None:
         self.asset_dir = asset_dir
         self.data_dir = data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.data_dir / "lab_dashboard.db"
-        self.csv_path = self.data_dir / "approved_utility_requests.csv"
+        self.csv_path = Path(csv_path) if csv_path is not None else (self.data_dir / "approved_utility_requests.csv")
         self.index_html_path = self.asset_dir / "index.html"
         self.equipment_dir = self._resolve_equipment_dir(equipment_dir)
         self.cloud_mode = bool(cloud_mode)
@@ -924,8 +928,8 @@ class LabDashboardNode:
             except json.JSONDecodeError:
                 pass
 
-        # If this PC is Lab Technician and already has approved records, keep CSV synced
-        if self.role == "technician" and self._has_approved_requests():
+        # Keep local CSV synced on startup on both Lab Technician and Lab in Charge PCs
+        if self._has_approved_requests():
             self.write_approved_csv()
 
     @contextmanager
@@ -1017,6 +1021,7 @@ class LabDashboardNode:
                     start_time TEXT NOT NULL DEFAULT '',
                     schedule_when TEXT NOT NULL DEFAULT '',
                     remarks TEXT NOT NULL DEFAULT '',
+                    technician_note TEXT NOT NULL DEFAULT '',
                     technician_station TEXT NOT NULL DEFAULT '',
                     origin_role TEXT NOT NULL DEFAULT 'technician',
                     submitted_by TEXT NOT NULL DEFAULT '',
@@ -1066,6 +1071,7 @@ class LabDashboardNode:
                 "department",
                 "in_time",
                 "start_time",
+                "technician_note",
                 "filament_type",
                 "filament_weight",
                 "estimated_print_time",
@@ -1477,7 +1483,7 @@ class LabDashboardNode:
                 self.role = user_role
                 self._set_setting("role", user_role)
 
-        if user_role == "technician" and self._has_approved_requests():
+        if user_role in ("technician", "advisor") and self._has_approved_requests():
             self.write_approved_csv()
         return token
 
@@ -1906,14 +1912,14 @@ class LabDashboardNode:
                     self._set_setting("station_name", self.station_name)
                     self._set_setting("station_name_custom", "1")
 
-        if self.role == "technician" and self._has_approved_requests():
+        if self._has_approved_requests():
             self.write_approved_csv()
         return {"role": self.role, "station_name": self.station_name}
 
     def _has_approved_requests(self) -> bool:
         with self._db() as conn:
             row = conn.execute(
-                "SELECT 1 FROM utility_requests WHERE status = 'APPROVED' LIMIT 1"
+                "SELECT 1 FROM utility_requests WHERE status IN ('PENDING', 'APPROVED') LIMIT 1"
             ).fetchone()
             return row is not None
 
@@ -3120,6 +3126,11 @@ class LabDashboardNode:
         start_time = str(data.get("start_time", "")).strip()
         schedule_when = str(data.get("schedule_when", "")).strip() or (f"From {start_time}" if start_time else "")
         remarks = str(data.get("remarks", "")).strip()
+        technician_note = (
+            str(data.get("technician_note") or data.get("note") or data.get("comment") or "").strip()[:500]
+            if not is_student
+            else ""
+        )
 
         missing: list[str] = []
         if not person_name:
@@ -3164,6 +3175,7 @@ class LabDashboardNode:
             "start_time": start_time,
             "schedule_when": schedule_when,
             "remarks": remarks,
+            "technician_note": technician_note,
             "technician_station": f"Student Portal ({session_user['username']})" if is_student and session_user else self.station_name,
             "origin_role": "student" if is_student else "technician",
             "submitted_by": session_user["username"] if session_user else "",
@@ -3195,12 +3207,12 @@ class LabDashboardNode:
                 """
                 INSERT INTO utility_requests (
                     request_code, created_at, person_name, roll_number, mobile_number,
-                    advisor_name, department, in_time, purpose, utility, start_time, schedule_when, remarks, technician_station,
+                    advisor_name, department, in_time, purpose, utility, start_time, schedule_when, remarks, technician_note, technician_station,
                     origin_role, submitted_by, status, advisor_station, advisor_note, decided_at,
                     filament_type, filament_weight, estimated_print_time, synced_to_peer
                 ) VALUES (
                     :request_code, :created_at, :person_name, :roll_number, :mobile_number,
-                    :advisor_name, :department, :in_time, :purpose, :utility, :start_time, :schedule_when, :remarks, :technician_station,
+                    :advisor_name, :department, :in_time, :purpose, :utility, :start_time, :schedule_when, :remarks, :technician_note, :technician_station,
                     :origin_role, :submitted_by, :status, :advisor_station, :advisor_note, :decided_at,
                     :filament_type, :filament_weight, :estimated_print_time, :synced_to_peer
                 )
@@ -3230,6 +3242,10 @@ class LabDashboardNode:
                     ),
                 )
 
+        # Auto-save local CSV when Admin/Lab Technician creates/saves a request (status == PENDING)
+        if not is_student:
+            self.write_approved_csv()
+
         # Push immediately to connected Lab in Charge PC ONLY if already past first-level approval (status == PENDING)
         if not is_student and peer and self.role == "technician":
             pushed = self._push_request_to_peer(record, peer)
@@ -3252,6 +3268,7 @@ class LabDashboardNode:
         filament_type: str = "",
         filament_weight: str = "",
         estimated_print_time: str = "",
+        technician_note: str = "",
     ) -> dict[str, Any]:
         """First-level approval on the Lab Technician (admin) page before forwarding to Lab in Charge."""
         session_user = self.get_session_user(session_token) if session_token else None
@@ -3264,6 +3281,7 @@ class LabDashboardNode:
         code_clean = request_code.strip()
         if not code_clean:
             raise ValueError("request_code is required.")
+        tech_note_input = str(technician_note or note or "").strip()[:500]
 
         with self._db() as conn:
             row = conn.execute(
@@ -3277,11 +3295,11 @@ class LabDashboardNode:
 
             if act == "reject":
                 decided_at = now_str()
-                note_clean = note.strip() or "Rejected by Lab Technician (First-Level Review)"
+                note_clean = tech_note_input or "Rejected by Lab Technician (First-Level Review)"
                 conn.execute(
                     """
                     UPDATE utility_requests
-                    SET status = 'REJECTED', advisor_note = ?, decided_at = ?, synced_to_peer = 1
+                    SET status = 'REJECTED', technician_note = ?, decided_at = ?, synced_to_peer = 1
                     WHERE request_code = ?
                     """,
                     (note_clean, decided_at, code_clean),
@@ -3291,9 +3309,11 @@ class LabDashboardNode:
                     "UPDATE equipment_bookings SET status = 'CLOSED', closed_at = ? WHERE request_code = ? AND status = 'BOOKED'",
                     (decided_at, code_clean),
                 )
-                return dict(
+                rejected_rec = dict(
                     conn.execute("SELECT * FROM utility_requests WHERE request_code = ?", (code_clean,)).fetchone()
                 )
+                self.write_approved_csv()
+                return rejected_rec
 
             fil_type = str(filament_type or "").strip()[:120]
             fil_weight = str(filament_weight or "").strip()[:80]
@@ -3309,17 +3329,20 @@ class LabDashboardNode:
                 """
                 UPDATE utility_requests
                 SET status = 'PENDING',
+                    technician_note = ?,
                     filament_type = ?,
                     filament_weight = ?,
                     estimated_print_time = ?,
                     synced_to_peer = 0
                 WHERE request_code = ?
                 """,
-                (fil_type, fil_weight, est_time, code_clean),
+                (tech_note_input, fil_type, fil_weight, est_time, code_clean),
             )
             updated = dict(
                 conn.execute("SELECT * FROM utility_requests WHERE request_code = ?", (code_clean,)).fetchone()
             )
+
+        self.write_approved_csv()
 
         with self.lock:
             peer = dict(self.connected_peer) if self.connected_peer else None
@@ -3362,10 +3385,10 @@ class LabDashboardNode:
                     """
                     INSERT INTO utility_requests (
                         request_code, created_at, person_name, roll_number, mobile_number,
-                        advisor_name, department, in_time, purpose, utility, start_time, schedule_when, remarks, technician_station,
+                        advisor_name, department, in_time, purpose, utility, start_time, schedule_when, remarks, technician_note, technician_station,
                         origin_role, submitted_by, status, advisor_station, advisor_note, decided_at,
                         filament_type, filament_weight, estimated_print_time, synced_to_peer
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                     """,
                     (
                         req_code,
@@ -3381,6 +3404,7 @@ class LabDashboardNode:
                         str(record.get("start_time", "")),
                         str(record.get("schedule_when", "")),
                         str(record.get("remarks", "")),
+                        str(record.get("technician_note", "")),
                         str(record.get("technician_station", "")),
                         "peer",
                         str(record.get("submitted_by", "")),
@@ -3393,6 +3417,7 @@ class LabDashboardNode:
                         str(record.get("estimated_print_time", "")),
                     ),
                 )
+        self.write_approved_csv()
 
     def decide_utility_request(
         self,
@@ -3436,8 +3461,7 @@ class LabDashboardNode:
         with self.lock:
             peer = dict(self.connected_peer) if self.connected_peer else None
 
-        if self.cloud_mode and decision_upper == "APPROVED":
-            self.write_approved_csv()
+        self.write_approved_csv()
 
         if peer:
             pushed = self._push_decision_to_peer(updated, peer)
@@ -3479,7 +3503,9 @@ class LabDashboardNode:
                 conn.execute(
                     """
                     UPDATE utility_requests
-                    SET status = ?, advisor_station = ?, advisor_note = ?, decided_at = ?, synced_to_peer = 1
+                    SET status = ?, advisor_station = ?, advisor_note = ?, decided_at = ?,
+                        technician_note = COALESCE(NULLIF(?, ''), technician_note),
+                        synced_to_peer = 1
                     WHERE request_code = ?
                     """,
                     (
@@ -3487,6 +3513,7 @@ class LabDashboardNode:
                         str(decision_data.get("advisor_station", "")),
                         str(decision_data.get("advisor_note", "")),
                         str(decision_data.get("decided_at", now_str())),
+                        str(decision_data.get("technician_note", "")),
                         req_code,
                     ),
                 )
@@ -3495,10 +3522,10 @@ class LabDashboardNode:
                     """
                     INSERT INTO utility_requests (
                         request_code, created_at, person_name, roll_number, mobile_number,
-                        advisor_name, department, in_time, purpose, utility, start_time, schedule_when, remarks, technician_station,
+                        advisor_name, department, in_time, purpose, utility, start_time, schedule_when, remarks, technician_note, technician_station,
                         origin_role, submitted_by, status, advisor_station, advisor_note, decided_at,
                         filament_type, filament_weight, estimated_print_time, synced_to_peer
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'technician', ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'technician', ?, ?, ?, ?, ?, ?, ?, ?, 1)
                     """,
                     (
                         req_code,
@@ -3514,6 +3541,7 @@ class LabDashboardNode:
                         str(decision_data.get("start_time", "")),
                         str(decision_data.get("schedule_when", "")),
                         str(decision_data.get("remarks", "")),
+                        str(decision_data.get("technician_note", "")),
                         str(decision_data.get("technician_station", "")),
                         str(decision_data.get("submitted_by", "")),
                         status,
@@ -3526,14 +3554,13 @@ class LabDashboardNode:
                     ),
                 )
 
-        # Save to CSV automatically on the Lab Technician's PC!
-        if self.role == "technician" and status == "APPROVED":
-            self.write_approved_csv()
+        # Save to CSV automatically on both Lab Technician and Lab in Charge PCs
+        self.write_approved_csv()
 
     def build_approved_csv_bytes(self) -> bytes:
         with self._db() as conn:
             rows = conn.execute(
-                "SELECT * FROM utility_requests WHERE status = 'APPROVED' ORDER BY decided_at ASC, created_at ASC"
+                "SELECT * FROM utility_requests WHERE status IN ('PENDING', 'APPROVED') ORDER BY created_at ASC, decided_at ASC"
             ).fetchall()
 
         buf = io.StringIO(newline="")
@@ -3543,6 +3570,7 @@ class LabDashboardNode:
             writer.writerow(
                 {
                     "request_code": r["request_code"],
+                    "status": r["status"],
                     "approved_at": r["decided_at"],
                     "created_at": r["created_at"],
                     "person_name": r["person_name"],
@@ -3556,6 +3584,7 @@ class LabDashboardNode:
                     "start_time": r["start_time"] if "start_time" in r.keys() else "",
                     "schedule_when": r["schedule_when"],
                     "remarks": r["remarks"],
+                    "technician_note": r["technician_note"] if "technician_note" in r.keys() else "",
                     "filament_type": r["filament_type"] if "filament_type" in r.keys() else "",
                     "filament_weight": r["filament_weight"] if "filament_weight" in r.keys() else "",
                     "estimated_print_time": r["estimated_print_time"] if "estimated_print_time" in r.keys() else "",
@@ -3600,7 +3629,7 @@ class LabDashboardNode:
     def write_approved_csv(self) -> Path:
         csv_bytes = self.build_approved_csv_bytes()
         with self.csv_lock:
-            self.data_dir.mkdir(parents=True, exist_ok=True)
+            self.csv_path.parent.mkdir(parents=True, exist_ok=True)
             tmp_path = self.csv_path.with_suffix(".csv.tmp")
             tmp_path.write_bytes(csv_bytes)
             tmp_path.replace(self.csv_path)
@@ -3686,6 +3715,7 @@ class LabDashboardNode:
                     "Schedule": r.get("schedule_when", ""),
                     "Purpose": r.get("purpose", ""),
                     "Remarks": r.get("remarks", ""),
+                    "Technician Note": r.get("technician_note", ""),
                     "Filament Type": r.get("filament_type", ""),
                     "Filament Weight": r.get("filament_weight", ""),
                     "Estimated Print Time": r.get("estimated_print_time", ""),
@@ -3716,8 +3746,8 @@ class LabDashboardNode:
         return None
 
     def export_csv_bytes(self) -> bytes:
+        self.write_approved_csv()
         if self.cloud_mode or self.role == "technician":
-            self.write_approved_csv()
             return self.csv_path.read_bytes()
 
         # Lab in Charge role: fetch live CSV directly from connected Lab Technician PC if reachable
@@ -3725,7 +3755,7 @@ class LabDashboardNode:
         if peer_bytes is not None:
             return peer_bytes
 
-        return self.build_approved_csv_bytes()
+        return self.csv_path.read_bytes()
 
     def export_students_csv_bytes(self) -> bytes:
         if not self.cloud_mode and self.role != "technician":
@@ -3793,6 +3823,7 @@ class LabDashboardNode:
                 ).fetchall()
             ]
 
+        any_synced = False
         for row in unsynced:
             ok = False
             if row["status"] == "PENDING" and self.role == "technician":
@@ -3800,11 +3831,14 @@ class LabDashboardNode:
             elif row["status"] in ("APPROVED", "REJECTED") and self.role == "advisor":
                 ok = self._push_decision_to_peer(row, peer)
             if ok:
+                any_synced = True
                 with self._db() as conn:
                     conn.execute(
                         "UPDATE utility_requests SET synced_to_peer = 1 WHERE request_code = ?",
                         (row["request_code"],),
                     )
+        if any_synced:
+            self.write_approved_csv()
 
     def list_registered_students(self) -> list[dict[str, Any]]:
         with self._db() as conn:
@@ -3932,6 +3966,8 @@ class LabDashboardNode:
                 "path": str(self.csv_path),
                 "exists": self.csv_path.exists(),
                 "approved_rows": approved_count,
+                "approved_count": approved_count,
+                "saved_count": approved_count + pending_count,
             },
         }
         if session_user and active_role in ("technician", "advisor"):
@@ -4555,6 +4591,7 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                         filament_type=str(body.get("filament_type", "")),
                         filament_weight=str(body.get("filament_weight", "")),
                         estimated_print_time=str(body.get("estimated_print_time", "")),
+                        technician_note=str(body.get("technician_note") or body.get("note") or body.get("comment") or ""),
                     )
                     self._send_json(
                         HTTPStatus.OK,
@@ -4698,7 +4735,12 @@ def main(argv: list[str] | None = None) -> int:
     if effective_port == 0 and os.getenv("PORT", "").isdigit():
         effective_port = int(os.environ["PORT"])
 
-    _, asset_dir, data_dir = resolve_paths(args.data_dir)
+    exe_dir, asset_dir, data_dir = resolve_paths(args.data_dir)
+    default_csv_path = (
+        (data_dir / "approved_utility_requests.csv")
+        if args.data_dir
+        else (exe_dir / "approved_utility_requests.csv")
+    )
 
     httpd, node = bind_http_server(
         args.host,
@@ -4713,6 +4755,7 @@ def main(argv: list[str] | None = None) -> int:
             equipment_dir=args.equipment_dir,
             auto_start_tunnel=(not args.no_tunnel) and (not env_cloud),
             cloud_mode=env_cloud,
+            csv_path=default_csv_path,
         ),
     )
 

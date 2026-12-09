@@ -1693,6 +1693,30 @@
       padding: 14px;
     }
 
+    .spec-bullets-list {
+      margin: 0;
+      padding: 14px 20px 14px 34px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      list-style-type: disc;
+    }
+
+    .spec-bullets-list li {
+      font-size: 13.5px;
+      color: var(--text);
+      line-height: 1.5;
+      word-break: break-word;
+    }
+
+    .spec-bullets-list li strong {
+      color: var(--primary-deep);
+      font-weight: 700;
+    }
+
     /* Sequential Notification Modal & Desktop Alerts Button */
     .btn-alerts-enable {
       background: #fffbeb;
@@ -2769,6 +2793,14 @@
           </div>
         </div>
 
+        <div class="csv-box">
+          <div>
+            <div style="color:var(--muted);margin-bottom:2px;">Auto-Saved CSV on Lab in Charge PC:</div>
+            <div class="csv-path" id="advCsvPath">-</div>
+          </div>
+          <span class="badge badge-approved" id="advCsvStatusBadge">0 Saved</span>
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead>
@@ -2851,6 +2883,7 @@
     let seqNotifyQueue = [];
     let activeSeqNotify = null;
     const techPrinterDrafts = {};
+    const techNoteDrafts = {};
     let cachedSpecsById = null;
 
     const SPEC_HEADINGS = [
@@ -3346,8 +3379,19 @@
       return low.includes("bambu") || low.includes("3d printer");
     }
 
+    function renderSpecBulletsHtml(bullets) {
+      const itemsHtml = bullets
+        .filter(item => item && (item.label || item.value))
+        .map(item => `<li><strong>${esc(item.label || "")}:</strong> ${esc(item.value || "")}</li>`)
+        .join("");
+      return `<ul class="spec-bullets-list">${itemsHtml}</ul>`;
+    }
+
     function renderSpecFieldsHtml(specObj) {
       const s = specObj || {};
+      if (Array.isArray(s.bullets) && s.bullets.length > 0) {
+        return renderSpecBulletsHtml(s.bullets);
+      }
       const rowsHtml = SPEC_HEADINGS.map(def => {
         const val = s[def.key] || "Not specified";
         return `
@@ -3420,7 +3464,9 @@
       ` : "";
 
       let specContentHtml = "";
-      if (spec && spec.is_composite && Array.isArray(spec.components) && spec.components.length > 0) {
+      if (spec && Array.isArray(spec.bullets) && spec.bullets.length > 0) {
+        specContentHtml = renderSpecBulletsHtml(spec.bullets);
+      } else if (spec && spec.is_composite && Array.isArray(spec.components) && spec.components.length > 0) {
         const overviewNote = spec.physical_verification_note ? `
           <div class="spec-verify-box">
             <strong>Composite System Verification Note</strong>
@@ -3691,12 +3737,20 @@
       }
     }
 
+    function onTechNoteInput(requestCode) {
+      const noteEl = document.getElementById(`tech_note_${requestCode}`);
+      techNoteDrafts[requestCode] = noteEl ? noteEl.value : "";
+    }
+
     async function reviewStudentRequest(requestCode, action) {
       const reqItem = (currentState?.utility_requests || []).find(r => r.request_code === requestCode);
       const isPrinter = Boolean(reqItem && (reqItem.is_3d_printer || is3dPrinterEquipment(reqItem.utility)));
+      const techNoteEl = document.getElementById(`tech_note_${requestCode}`);
+      const technician_note = techNoteEl ? techNoteEl.value.trim() : "";
       const payload = {
         request_code: requestCode,
         action,
+        technician_note,
       };
       if (action === "approve" && isPrinter) {
         const ftEl = document.getElementById(`fl_fil_type_${requestCode}`);
@@ -3720,6 +3774,7 @@
       try {
         const res = await apiCall("/api/requests/tech-review", "POST", payload);
         delete techPrinterDrafts[requestCode];
+        delete techNoteDrafts[requestCode];
         renderState(res.state);
         showToast(
           action === "approve"
@@ -4852,12 +4907,13 @@
           </td>
           <td>
             <div>${esc(r.purpose)}</div>
-            ${r.remarks ? `<div style="font-size:12px;color:var(--muted);margin-top:2px;">Note: ${esc(r.remarks)}</div>` : ''}
+            ${r.remarks ? `<div style="font-size:12px;color:var(--muted);margin-top:2px;">Your Remark: ${esc(r.remarks)}</div>` : ''}
           </td>
           <td>
             ${statusBadgeHtml(r.status)}
             ${r.decided_at ? `<div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(r.decided_at)}</div>` : ''}
-            ${r.advisor_note ? `<div style="font-size:12px;color:var(--primary);margin-top:2px;">Advisor: ${esc(r.advisor_note)}</div>` : ''}
+            ${r.technician_note ? `<div style="font-size:12px;color:#0f766e;margin-top:4px;"><strong>Lab Technician Remark:</strong> ${esc(r.technician_note)}</div>` : ''}
+            ${r.advisor_note ? `<div style="font-size:12px;color:var(--primary);margin-top:3px;"><strong>Lab in Charge Remark:</strong> ${esc(r.advisor_note)}</div>` : ''}
           </td>
         </tr>
       `).join(""));
@@ -4890,12 +4946,16 @@
               const ftEl = document.getElementById(`fl_fil_type_${code}`);
               const fwEl = document.getElementById(`fl_fil_wt_${code}`);
               const ptEl = document.getElementById(`fl_print_time_${code}`);
+              const tnEl = document.getElementById(`tech_note_${code}`);
               if (ftEl || fwEl || ptEl) {
                 techPrinterDrafts[code] = {
                   filament_type: ftEl ? ftEl.value : (techPrinterDrafts[code]?.filament_type || ""),
                   filament_weight: fwEl ? fwEl.value : (techPrinterDrafts[code]?.filament_weight || ""),
                   estimated_print_time: ptEl ? ptEl.value : (techPrinterDrafts[code]?.estimated_print_time || ""),
                 };
+              }
+              if (tnEl) {
+                techNoteDrafts[code] = tnEl.value;
               }
             });
             htmlCache["tech_fl_sig"] = flSig;
@@ -4906,6 +4966,7 @@
               const filType = draft.filament_type ?? r.filament_type ?? "";
               const filWt = draft.filament_weight ?? r.filament_weight ?? "";
               const printTime = draft.estimated_print_time ?? r.estimated_print_time ?? "";
+              const techNoteVal = techNoteDrafts[code] ?? r.technician_note ?? "";
               const allThreeFilled = Boolean(String(filType).trim() && String(filWt).trim() && String(printTime).trim());
               return `
                 <div class="req-card" data-tech-req-card="${esc(code)}">
@@ -4957,6 +5018,14 @@
                     </div>
                   ` : ""}
                   <div class="req-actions">
+                    <input
+                      type="text"
+                      id="tech_note_${esc(code)}"
+                      data-tech-note-code="${esc(code)}"
+                      placeholder="Optional remark/comment visible to student..."
+                      value="${esc(techNoteVal)}"
+                      oninput="onTechNoteInput('${esc(code)}')"
+                    />
                     <button type="button" class="btn-success btn-sm" onclick="reviewStudentRequest('${esc(code)}', 'approve')">
                       Approve &amp; Forward to Advisor
                     </button>
@@ -5014,9 +5083,11 @@
         submitBtn.disabled = false;
       }
 
-      document.getElementById("techCsvPath").textContent = st.csv_info.path;
+      const techCsvInfo = st.csv_info || {};
+      document.getElementById("techCsvPath").textContent = techCsvInfo.path || "-";
       const csvBadge = document.getElementById("techCsvStatusBadge");
-      csvBadge.textContent = `${st.csv_info.approved_rows} Approved ${st.csv_info.exists ? "(Saved on Disk)" : ""}`;
+      const techSavedCnt = techCsvInfo.saved_count ?? techCsvInfo.approved_rows ?? techCsvInfo.approved_count ?? 0;
+      csvBadge.textContent = `${techSavedCnt} Approved ${techCsvInfo.exists ? "(Saved on Disk)" : ""}`.trim();
 
       // Registered Students Table (Admin / Lab Technician Only)
       const regStudents = Array.isArray(st.registered_students) ? st.registered_students : [];
@@ -5077,6 +5148,7 @@
           <td>
             ${statusBadgeHtml(r.status)}
             ${r.decided_at ? `<div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(r.decided_at)}</div>` : ''}
+            ${r.technician_note ? `<div style="font-size:12px;color:#0f766e;margin-top:2px;">Lab Tech: ${esc(r.technician_note)}</div>` : ''}
             ${r.advisor_note ? `<div style="font-size:12px;color:var(--primary);margin-top:2px;">Advisor: ${esc(r.advisor_note)}</div>` : ''}
           </td>
         </tr>
@@ -5087,6 +5159,17 @@
       document.getElementById("advPendingCount").textContent = st.counts.pending;
       document.getElementById("advApprovedCount").textContent = st.counts.approved;
       document.getElementById("advRejectedCount").textContent = st.counts.rejected;
+
+      const advCsvInfo = st.csv_info || {};
+      const advCsvPathEl = document.getElementById("advCsvPath");
+      if (advCsvPathEl) {
+        advCsvPathEl.textContent = advCsvInfo.path || "-";
+      }
+      const advCsvBadge = document.getElementById("advCsvStatusBadge");
+      if (advCsvBadge) {
+        const advSavedCnt = advCsvInfo.saved_count ?? advCsvInfo.approved_rows ?? advCsvInfo.approved_count ?? 0;
+        advCsvBadge.textContent = `${advSavedCnt} Saved ${advCsvInfo.exists ? "(Saved on Disk)" : ""}`.trim();
+      }
 
       const pending = (st.utility_requests || []).filter(r => r.status === "PENDING");
       const decided = (st.utility_requests || []).filter(r => r.status !== "PENDING");
@@ -5109,6 +5192,7 @@
           r.filament_type || "",
           r.filament_weight || "",
           r.estimated_print_time || "",
+          r.technician_note || "",
         ]));
         if (htmlCache["adv_pending_sig"] !== pendingSig) {
           htmlCache["adv_pending_sig"] = pendingSig;
@@ -5134,6 +5218,7 @@
                 <div><span>Utility / Equipment</span><strong>${esc(r.utility || "Not specified")}</strong></div>
                 <div><span>When to Use</span><strong>${esc(r.schedule_when || "Not specified")}</strong></div>
                 <div><span>Additional Remarks</span><strong>${esc(r.remarks || "—")}</strong></div>
+                ${r.technician_note ? `<div><span>Lab Technician Remark</span><strong>${esc(r.technician_note)}</strong></div>` : ""}
                 ${(r.filament_type || r.filament_weight || r.estimated_print_time) ? `
                   <div><span>Filament Type</span><strong>${esc(r.filament_type || "—")}</strong></div>
                   <div><span>Filament Weight</span><strong>${esc(r.filament_weight || "—")}</strong></div>
@@ -5189,7 +5274,8 @@
             <td>
               ${statusBadgeHtml(r.status)}
               <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${esc(r.decided_at)}</div>
-              ${r.advisor_note ? `<div style="font-size:12px;color:var(--primary);margin-top:2px;">${esc(r.advisor_note)}</div>` : ''}
+              ${r.technician_note ? `<div style="font-size:12px;color:#0f766e;margin-top:2px;">Lab Tech: ${esc(r.technician_note)}</div>` : ''}
+              ${r.advisor_note ? `<div style="font-size:12px;color:var(--primary);margin-top:2px;">Advisor: ${esc(r.advisor_note)}</div>` : ''}
             </td>
           </tr>
         `).join(""));

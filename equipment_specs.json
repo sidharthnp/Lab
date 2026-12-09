@@ -3,283 +3,127 @@
   "equipments": [
     {
       "sort_order": 1,
-      "spec_id": "unitree_go2",
-      "image_filename": "Unitree Go2.jpg",
-      "display_name": "Unitree Go2 EDU-E3 (U3)",
-      "category": "Four-Legged Quadruped Robot",
-      "is_3d_printer": false,
-      "student_instruction": "",
+      "spec_id": "bambu_x1_carbon",
+      "image_filename": "Bambulab X1 Carbon.png",
+      "display_name": "Bambu Lab X1 Carbon Combo (3D Printer)",
+      "category": "FDM 3D Printer",
+      "is_3d_printer": true,
+      "student_instruction": "The filament must be provided by the student. Only Bambu Lab filament should be used.",
       "is_composite": false,
       "aliases": [
-        "Unitree Go2",
-        "Unitree Go2 EDU-E3 (U3)",
-        "Unitree Go2 EDU-E3",
-        "Unitree Go2 – Quadruped Robot",
-        "Unitree Go2 - Quadruped Robot",
-        "Unitree Go2.jpg"
+        "Bambulab X1 Carbon",
+        "Bambu Lab X1 Carbon",
+        "Bambu Lab X1 Carbon Combo (3D Printer)",
+        "Bambu Lab X1 Carbon (3D Printer)",
+        "Bambu Lab X1 Carbon – 3D Printer",
+        "Bambu Lab X1 Carbon - 3D Printer",
+        "Bambulab X1 Carbon.png"
       ],
       "spec": {
-        "is_composite": false,
-        "model_and_category": "Unitree Go2 EDU-E3 (U3) — Four-legged quadruped robot",
-        "main_board_controller": "Unitree onboard computing and control system",
-        "processor_ai_capability": "Not specified (Unitree onboard computing and control system)",
-        "camera": "Intel RealSense D435i RGB-D",
-        "lidar": "Mid-360, 3D LiDAR",
-        "imu_sensors": "Built-in foot force sensors; ISS2.0",
-        "communication_interfaces": "4G (eSIM), Wi-Fi 6, Bluetooth 5.2",
-        "communication_protocols": "4G (eSIM), Wi-Fi 6, Bluetooth 5.2 (additional protocol details not specified)",
-        "sdk_programming_support": "Unitree SDK",
-        "ros_compatibility": "Not specified (Unitree SDK)",
-        "external_sensors_peripherals": "Built-in foot force sensors; ISS2.0; handheld remote; 33.6 V/9 A charger; microphone, speaker, 3 W LED; side-follow and docking compatibility",
-        "mechanical_operational_specs": "15,000 mAh battery; handheld remote; 33.6 V/9 A charger; microphone, speaker, 3 W LED; side-follow and docking compatibility",
-        "physical_verification_note": "Verify Unitree onboard computing and control system, Intel RealSense D435i RGB-D camera, Mid-360 3D LiDAR, 15,000 mAh battery, handheld remote, and 33.6 V/9 A charger status on the physical unit."
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "Bambu Lab X1 Carbon"
+          },
+          {
+            "label": "Printing Technology",
+            "value": "FDM"
+          },
+          {
+            "label": "Material",
+            "value": "PLA, PETG, TPU, ABS, ASA, PVA, PET, PA, PC, Carbon-fibre and Glass-fibre reinforced filaments"
+          },
+          {
+            "label": "AMS",
+            "value": "Automatic Material System (4-spool)"
+          },
+          {
+            "label": "Build Volume",
+            "value": "256 × 256 × 256 mm"
+          },
+          {
+            "label": "Nozzle",
+            "value": "0.4 mm hardened steel"
+          },
+          {
+            "label": "Maximum Nozzle Temperature",
+            "value": "300°C"
+          },
+          {
+            "label": "Display",
+            "value": "5-inch touchscreen"
+          },
+          {
+            "label": "Camera",
+            "value": "1080p chamber camera"
+          },
+          {
+            "label": "LiDAR",
+            "value": "Bambu Micro LiDAR for print inspection"
+          }
+        ]
       }
     },
     {
       "sort_order": 2,
-      "spec_id": "unitree_go2_w",
-      "image_filename": "Unitree Go2_Wheeled.jpg",
-      "display_name": "Unitree Go2 EDU-Wheeled U3",
-      "category": "Wheeled Quadruped Robot",
-      "is_3d_printer": false,
-      "student_instruction": "",
-      "is_composite": false,
-      "aliases": [
-        "Unitree Go2 Wheeled",
-        "Unitree Go2_Wheeled",
-        "Unitree Go2-W",
-        "Unitree Go2 EDU-Wheeled U3",
-        "Unitree Go2-W – Wheeled Quadruped Robot",
-        "Unitree Go2-W - Wheeled Quadruped Robot",
-        "Unitree Go2_Wheeled.jpg"
-      ],
-      "spec": {
-        "is_composite": false,
-        "model_and_category": "Unitree Go2 EDU-Wheeled U3 — Wheeled quadruped robot (wheeled configuration)",
-        "main_board_controller": "Unitree onboard computing and control system",
-        "processor_ai_capability": "Not specified (Unitree onboard computing and control system)",
-        "camera": "Intel RealSense D435i RGB-D",
-        "lidar": "Mid-360, 3D LiDAR",
-        "imu_sensors": "Built-in foot force sensors; ISS2.0",
-        "communication_interfaces": "4G (eSIM), Wi-Fi 6, Bluetooth 5.2",
-        "communication_protocols": "4G (eSIM), Wi-Fi 6, Bluetooth 5.2 (additional protocol details not specified)",
-        "sdk_programming_support": "Unitree SDK",
-        "ros_compatibility": "Not specified (Unitree SDK)",
-        "external_sensors_peripherals": "Built-in foot force sensors; ISS2.0; handheld remote; 33.6 V/9 A charger; microphone, speaker, 3 W LED",
-        "mechanical_operational_specs": "15,000 mAh battery; wheeled configuration; handheld remote; 33.6 V/9 A charger; microphone, speaker, 3 W LED",
-        "physical_verification_note": "Verify wheeled configuration, Intel RealSense D435i RGB-D camera, Mid-360 3D LiDAR, 15,000 mAh battery, handheld remote, and 33.6 V/9 A charger status on the physical unit."
-      }
-    },
-    {
-      "sort_order": 3,
-      "spec_id": "booster_k1",
-      "image_filename": "Booster K1.png",
-      "display_name": "Booster K1 Humanoid",
-      "category": "Bipedal Humanoid Robot",
-      "is_3d_printer": false,
-      "student_instruction": "",
-      "is_composite": false,
-      "aliases": [
-        "Booster K1",
-        "Booster K1 Humanoid",
-        "Booster K1 – Humanoid Robot",
-        "Booster K1 - Humanoid Robot",
-        "Booster K1.png"
-      ],
-      "spec": {
-        "is_composite": false,
-        "model_and_category": "Booster K1 Humanoid — Bipedal humanoid (22 DOF; approximately 950 mm height)",
-        "main_board_controller": "NVIDIA Jetson Orin NX 8 GB (Education edition); edition-dependent",
-        "processor_ai_capability": "NVIDIA Jetson Orin NX 8 GB (Education edition); computing configuration depends on edition",
-        "camera": "Head-mounted binocular stereo depth camera",
-        "lidar": "No standard onboard LiDAR specified",
-        "imu_sensors": "9-axis IMU",
-        "communication_interfaces": "Gigabit Ethernet, Wi-Fi 6, Bluetooth 5.2",
-        "communication_protocols": "Gigabit Ethernet, Wi-Fi 6, Bluetooth 5.2 (additional protocol details not specified)",
-        "sdk_programming_support": "Booster SDK / BoosterOS",
-        "ros_compatibility": "Not specified (Booster SDK / BoosterOS; verify installed release)",
-        "external_sensors_peripherals": "9-axis IMU; head-mounted binocular stereo depth camera (external peripherals not specified)",
-        "mechanical_operational_specs": "22 DOF; bipedal humanoid; approximately 950 mm height; computing configuration depends on edition",
-        "physical_verification_note": "Verify installed edition and computing configuration (NVIDIA Jetson Orin NX 8 GB Education edition vs edition-dependent hardware) and Booster SDK / BoosterOS release on the physical robot."
-      }
-    },
-    {
-      "sort_order": 4,
-      "spec_id": "crobot",
-      "image_filename": "Crobot.png",
-      "display_name": "CROBOT Mobile Robot",
-      "category": "Autonomous Mobile Robot",
-      "is_3d_printer": false,
-      "student_instruction": "",
-      "is_composite": false,
-      "aliases": [
-        "Crobot",
-        "CROBOT",
-        "CROBOT Mobile Robot",
-        "Crobot.png"
-      ],
-      "spec": {
-        "is_composite": false,
-        "model_and_category": "CROBOT Mobile Robot — Differential-drive mobile robot",
-        "main_board_controller": "NVIDIA Jetson Xavier NX",
-        "processor_ai_capability": "NVIDIA Jetson Xavier NX",
-        "camera": "Intel RealSense RGB-D camera",
-        "lidar": "RPLIDAR, 2D",
-        "imu_sensors": "Integrated IMU; wheel odometry",
-        "communication_interfaces": "ROS 2 communication; motor-control interfaces",
-        "communication_protocols": "ROS 2 communication; motor-control interfaces",
-        "sdk_programming_support": "ROS 2 Foxy",
-        "ros_compatibility": "ROS 2 Foxy",
-        "external_sensors_peripherals": "Integrated IMU; wheel odometry; Intel RealSense RGB-D camera; RPLIDAR 2D",
-        "mechanical_operational_specs": "Two DC motors; differential-drive configuration; wheel odometry data",
-        "physical_verification_note": "Verify NVIDIA Jetson Xavier NX, ROS 2 Foxy workspace, Intel RealSense RGB-D camera, 2D RPLIDAR, and wheel odometry / DC motor-control interfaces on the physical unit."
-      }
-    },
-    {
-      "sort_order": 5,
-      "spec_id": "waveshare_ugv_rover",
-      "image_filename": "Waveshare_UGV_Pi4.jpg",
-      "display_name": "Waveshare UGV Rover (SKU 28848)",
-      "category": "Six-Wheel, Four-Wheel-Drive Mobile Robot",
-      "is_3d_printer": false,
-      "student_instruction": "",
-      "is_composite": false,
-      "aliases": [
-        "Waveshare UGV Pi4",
-        "Waveshare_UGV_Pi4",
-        "Waveshare UGV Rover",
-        "Waveshare UGV Rover (SKU 28848)",
-        "Waveshare UGV Rover – Raspberry Pi Platform",
-        "Waveshare UGV Rover - Raspberry Pi Platform",
-        "Waveshare_UGV_Pi4.jpg"
-      ],
-      "spec": {
-        "is_composite": false,
-        "model_and_category": "Waveshare UGV Rover (SKU 28848) — Six-wheel, 4WD mobile robot",
-        "main_board_controller": "Raspberry Pi 5 / Raspberry Pi 4B; ESP32 secondary controller",
-        "processor_ai_capability": "Raspberry Pi 5 / Raspberry Pi 4B; ESP32 secondary controller (OAK-D Lite depth camera for vision/AI)",
-        "camera": "5 MP RGB camera, 160° wide-angle; OAK-D Lite depth camera",
-        "lidar": "D500, 360° 2D LiDAR",
-        "imu_sensors": "9-axis attitude sensor",
-        "communication_interfaces": "USB, UART, I²C, ESP32 communication",
-        "communication_protocols": "USB, UART, I²C, ESP32 communication",
-        "sdk_programming_support": "ROS 2 Humble, OpenCV, SLAM Toolbox",
-        "ros_compatibility": "ROS 2 Humble, OpenCV, SLAM Toolbox",
-        "external_sensors_peripherals": "9-axis attitude sensor; 5 MP 160° wide-angle RGB camera; OAK-D Lite depth camera; D500 360° 2D LiDAR; pan-tilt system",
-        "mechanical_operational_specs": "Six-wheel, 4WD; encoder motors; aluminium-alloy body; independent suspension; pan-tilt system",
-        "physical_verification_note": "Verify installed SBC (Raspberry Pi 5 vs Raspberry Pi 4B), ESP32 secondary controller, OAK-D Lite depth camera, 5 MP 160° RGB camera, D500 360° 2D LiDAR, and ROS 2 Humble / OpenCV / SLAM Toolbox setup."
-      }
-    },
-    {
-      "sort_order": 6,
-      "spec_id": "agilex_limo_pro",
-      "image_filename": "Limo O2.avif",
-      "display_name": "AgileX LIMO PRO (AGX-LIMO02)",
-      "category": "Autonomous Mobile Robot",
-      "is_3d_printer": false,
-      "student_instruction": "",
-      "is_composite": false,
-      "aliases": [
-        "Limo O2",
-        "AgileX LIMO PRO",
-        "AgileX LIMO PRO (AGX-LIMO02)",
-        "AGX-LIMO02",
-        "AgileX LIMO PRO – Mobile Robot",
-        "AgileX LIMO PRO - Mobile Robot",
-        "Limo O2.avif"
-      ],
-      "spec": {
-        "is_composite": false,
-        "model_and_category": "AgileX LIMO PRO (AGX-LIMO02) — Autonomous mobile robot (Mecanum and tracked configurations)",
-        "main_board_controller": "NVIDIA Jetson Orin Nano",
-        "processor_ai_capability": "NVIDIA Jetson Orin Nano",
-        "camera": "DaBai RGB-D depth camera",
-        "lidar": "EAI T-mini Pro, 2D, 0–12 m",
-        "imu_sensors": "Not specified in PO",
-        "communication_interfaces": "CAN, USB, Wi-Fi",
-        "communication_protocols": "CAN, USB, Wi-Fi",
-        "sdk_programming_support": "ROS 1 Noetic, ROS 2",
-        "ros_compatibility": "ROS 1 Noetic, ROS 2",
-        "external_sensors_peripherals": "DaBai RGB-D depth camera; EAI T-mini Pro 2D LiDAR (0–12 m); Mecanum and tracked configurations",
-        "mechanical_operational_specs": "4 kg payload; 1 m/s maximum speed; 20° climbing; approximately 2.5-hour runtime; Mecanum and tracked configurations",
-        "physical_verification_note": "Verify NVIDIA Jetson Orin Nano, DaBai RGB-D camera, EAI T-mini Pro 2D LiDAR (0–12 m), active mobility configuration (Mecanum vs tracked), and ROS 1 Noetic / ROS 2 environment."
-      }
-    },
-    {
-      "sort_order": 7,
       "spec_id": "agilex_scout_mini_piper",
       "image_filename": "Scout Mini with Piper Arm.png",
-      "display_name": "AgileX Scout Mini + PiPER Arm",
-      "category": "Mobile Manipulation System (Composite)",
+      "display_name": "AgileX Scout Mini + PiPER Robotic Arm",
+      "category": "Mobile Manipulation System",
       "is_3d_printer": false,
       "student_instruction": "",
-      "is_composite": true,
+      "is_composite": false,
       "aliases": [
         "Scout Mini with Piper Arm",
+        "AgileX Scout Mini + PiPER Robotic Arm",
         "AgileX Scout Mini + PiPER Arm",
         "AgileX Scout Mini with PiPER Robotic Arm",
         "Scout Mini with PiPER Robotic Arm",
         "Scout Mini with Piper Arm.png"
       ],
       "spec": {
-        "is_composite": true,
-        "model_and_category": "AgileX Scout Mini + PiPER Arm — Integrated mobile manipulation system (Six-DOF PiPER arm; 1.5 kg payload)",
-        "main_board_controller": "NVIDIA Jetson Orin Nano, up to 67 TOPS",
-        "processor_ai_capability": "NVIDIA Jetson Orin Nano, up to 67 TOPS",
-        "camera": "AgileX DaBai ×2",
-        "lidar": "EAI-G4, 2D",
-        "imu_sensors": "Not specified in PO",
-        "communication_interfaces": "CAN, Ethernet, Wi-Fi",
-        "communication_protocols": "CAN, Ethernet, Wi-Fi",
-        "sdk_programming_support": "ROS 2 Foxy, vendor SDK",
-        "ros_compatibility": "ROS 2 Foxy, vendor SDK",
-        "external_sensors_peripherals": "AgileX DaBai ×2 cameras; EAI-G4 2D LiDAR; Six-DOF PiPER arm",
-        "mechanical_operational_specs": "Six-DOF PiPER arm; 1.5 kg payload",
-        "physical_verification_note": "Verify NVIDIA Jetson Orin Nano (up to 67 TOPS), AgileX DaBai ×2 cameras, EAI-G4 2D LiDAR, CAN/Ethernet/Wi-Fi connectivity, and ROS 2 Foxy / vendor SDK on the combined system.",
-        "components": [
+        "bullets": [
           {
-            "component_id": "scout_mini_base",
-            "title": "A. Scout Mini Mobile Base",
-            "spec": {
-              "model_and_category": "Scout Mini Mobile Base — Mobile robot platform for AgileX Scout Mini + PiPER Arm",
-              "main_board_controller": "NVIDIA Jetson Orin Nano, up to 67 TOPS",
-              "processor_ai_capability": "NVIDIA Jetson Orin Nano, up to 67 TOPS",
-              "camera": "AgileX DaBai ×2 (system-level perception)",
-              "lidar": "EAI-G4, 2D",
-              "imu_sensors": "Not specified in PO",
-              "communication_interfaces": "CAN, Ethernet, Wi-Fi",
-              "communication_protocols": "CAN, Ethernet, Wi-Fi",
-              "sdk_programming_support": "ROS 2 Foxy, vendor SDK",
-              "ros_compatibility": "ROS 2 Foxy, vendor SDK",
-              "external_sensors_peripherals": "AgileX DaBai ×2 cameras; EAI-G4 2D LiDAR",
-              "mechanical_operational_specs": "Mobile base supporting Six-DOF PiPER arm (1.5 kg arm payload)",
-              "physical_verification_note": "Verify NVIDIA Jetson Orin Nano, EAI-G4 2D LiDAR, AgileX DaBai ×2 mounting, and CAN/Ethernet/Wi-Fi links on the Scout Mini base."
-            }
+            "label": "Model",
+            "value": "AgileX Scout Mini with PiPER"
           },
           {
-            "component_id": "piper_arm",
-            "title": "B. PiPER Robotic Arm",
-            "spec": {
-              "model_and_category": "PiPER Robotic Arm — Six-DOF PiPER arm (1.5 kg payload)",
-              "main_board_controller": "Controlled via system NVIDIA Jetson Orin Nano / vendor SDK",
-              "processor_ai_capability": "NVIDIA Jetson Orin Nano, up to 67 TOPS (host system)",
-              "camera": "AgileX DaBai ×2 (system-level perception)",
-              "lidar": "Not applicable (base carries EAI-G4, 2D)",
-              "imu_sensors": "Not specified in PO",
-              "communication_interfaces": "CAN, Ethernet, Wi-Fi (system interfaces)",
-              "communication_protocols": "CAN",
-              "sdk_programming_support": "ROS 2 Foxy, vendor SDK",
-              "ros_compatibility": "ROS 2 Foxy, vendor SDK",
-              "external_sensors_peripherals": "AgileX DaBai ×2 (system-level perception)",
-              "mechanical_operational_specs": "Six-DOF PiPER arm; 1.5 kg payload",
-              "physical_verification_note": "Verify Six-DOF PiPER arm power, CAN connection to host NVIDIA Jetson Orin Nano, and ROS 2 Foxy / vendor SDK drivers."
-            }
+            "label": "Computing Board",
+            "value": "NVIDIA Jetson Orin Nano (up to 67 TOPS)"
+          },
+          {
+            "label": "Camera",
+            "value": "Intel RealSense RGB-D cameras ×2, mounted on the robotic arm"
+          },
+          {
+            "label": "LiDAR",
+            "value": "EAI-G4, 2D LiDAR"
+          },
+          {
+            "label": "Robotic Arm",
+            "value": "PiPER, 6 DOF"
+          },
+          {
+            "label": "Payload",
+            "value": "1.5 kg"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 2 Humble"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          },
+          {
+            "label": "Communication",
+            "value": "CAN, Ethernet"
           }
         ]
       }
     },
     {
-      "sort_order": 8,
+      "sort_order": 3,
       "spec_id": "agilex_ranger_mini",
       "image_filename": "Ranger Mini.png",
       "display_name": "AgileX Ranger Mini 3.0 (R&D Pro Kit)",
@@ -297,60 +141,434 @@
         "Ranger Mini.png"
       ],
       "spec": {
-        "is_composite": false,
-        "model_and_category": "AgileX Ranger Mini 3.0 (R&D Pro Kit) — Omnidirectional mobile robot / UGV (100 kg payload; IP54)",
-        "main_board_controller": "External computing platform; exact board not specified",
-        "processor_ai_capability": "External computing platform; exact board not specified",
-        "camera": "Camera model not specified",
-        "lidar": "RS-Helios-16P, 0–150 m; scanning dimensionality to be confirmed",
-        "imu_sensors": "Not specified",
-        "communication_interfaces": "CAN bus",
-        "communication_protocols": "CAN bus",
-        "sdk_programming_support": "ROS 1, ROS 2, Python SDK",
-        "ros_compatibility": "ROS 1, ROS 2, Python SDK",
-        "external_sensors_peripherals": "External computing platform (exact board not specified); camera model not specified; RS-Helios-16P LiDAR (0–150 m)",
-        "mechanical_operational_specs": "100 kg payload; 1.5 m/s maximum speed; 8-hour runtime; four 350 W drive motors; 48 V, 24 Ah LiFePO4 battery; IP54",
-        "physical_verification_note": "Verify attached external computing platform, exact camera model, RS-Helios-16P LiDAR (0–150 m; confirm scanning dimensionality), 48 V 24 Ah LiFePO4 battery, and ROS 1 / ROS 2 / Python SDK setup."
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "Ranger Mini 3.0"
+          },
+          {
+            "label": "Computing Board",
+            "value": "Intel-based onboard computer"
+          },
+          {
+            "label": "Camera",
+            "value": "Intel RealSense RGB-D camera"
+          },
+          {
+            "label": "LiDAR",
+            "value": "RS-Helios-16P, 3D LiDAR, 0–150 m"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 2 Humble"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          },
+          {
+            "label": "Communication",
+            "value": "CAN Bus"
+          },
+          {
+            "label": "Payload",
+            "value": "100 kg"
+          },
+          {
+            "label": "Maximum Speed",
+            "value": "1.5 m/s"
+          },
+          {
+            "label": "Operating Time",
+            "value": "Up to 8 hours"
+          }
+        ]
       }
     },
     {
-      "sort_order": 9,
-      "spec_id": "dobot_magician",
-      "image_filename": "Dobot Magician.jpg",
-      "display_name": "DOBOT Magician",
-      "category": "Desktop 4-Axis Robotic Manipulator",
+      "sort_order": 4,
+      "spec_id": "unitree_go2",
+      "image_filename": "Unitree Go2.jpg",
+      "display_name": "Unitree Go2 EDU-E3 (U3)",
+      "category": "Four-Legged Quadruped Robot",
       "is_3d_printer": false,
       "student_instruction": "",
       "is_composite": false,
       "aliases": [
-        "Dobot Magician",
-        "DOBOT Magician",
-        "DOBOT Magician – Robotic Manipulator",
-        "DOBOT Magician - Robotic Manipulator",
-        "Dobot Magician.jpg"
+        "Unitree Go2",
+        "Unitree Go2 EDU-E3 (U3)",
+        "Unitree Go2 EDU-E3",
+        "Unitree Go2 – Quadruped Robot",
+        "Unitree Go2 - Quadruped Robot",
+        "Unitree Go2.jpg"
       ],
       "spec": {
-        "is_composite": false,
-        "model_and_category": "DOBOT Magician — Four-axis manipulator (±0.2 mm repeatability)",
-        "main_board_controller": "Integrated DOBOT controller",
-        "processor_ai_capability": "Not specified",
-        "camera": "External USB camera / vision module",
-        "lidar": "Not integrated",
-        "imu_sensors": "Not specified",
-        "communication_interfaces": "USB, UART, DOBOT communication protocol",
-        "communication_protocols": "DOBOT communication protocol (over USB / UART)",
-        "sdk_programming_support": "DOBOT SDK",
-        "ros_compatibility": "Not specified (DOBOT SDK)",
-        "external_sensors_peripherals": "External USB camera / vision module",
-        "mechanical_operational_specs": "Four-axis manipulator; ±0.2 mm repeatability",
-        "physical_verification_note": "Verify integrated DOBOT controller, USB/UART connection, external USB camera / vision module, and DOBOT SDK availability."
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "Unitree Go2 EDU-E3 U3, without wheels"
+          },
+          {
+            "label": "Computing Board",
+            "value": "Unitree onboard computing and control board"
+          },
+          {
+            "label": "Camera",
+            "value": "Intel RealSense D435i RGB-D"
+          },
+          {
+            "label": "LiDAR",
+            "value": "Unitree Mid-360, 3D LiDAR"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 1 and ROS 2"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          },
+          {
+            "label": "Communication",
+            "value": "4G, Wi-Fi 6, Bluetooth 5.2"
+          },
+          {
+            "label": "Battery",
+            "value": "15,000 mAh"
+          },
+          {
+            "label": "Sensors",
+            "value": "Built-in foot force sensors and IMU"
+          },
+          {
+            "label": "Audio",
+            "value": "Microphone and speaker"
+          }
+        ]
+      }
+    },
+    {
+      "sort_order": 5,
+      "spec_id": "unitree_go2_w",
+      "image_filename": "Unitree Go2_Wheeled.jpg",
+      "display_name": "Unitree Go2 EDU-Wheeled U3",
+      "category": "Wheeled Quadruped Robot",
+      "is_3d_printer": false,
+      "student_instruction": "",
+      "is_composite": false,
+      "aliases": [
+        "Unitree Go2 Wheeled",
+        "Unitree Go2_Wheeled",
+        "Unitree Go2-W",
+        "Unitree Go2 EDU-Wheeled U3",
+        "Unitree Go2-W – Wheeled Quadruped Robot",
+        "Unitree Go2-W - Wheeled Quadruped Robot",
+        "Unitree Go2_Wheeled.jpg"
+      ],
+      "spec": {
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "Unitree Go2 EDU-Wheeled U3"
+          },
+          {
+            "label": "Computing Board",
+            "value": "Unitree onboard computing and control board"
+          },
+          {
+            "label": "Camera",
+            "value": "Intel RealSense D435i RGB-D"
+          },
+          {
+            "label": "LiDAR",
+            "value": "Unitree Mid-360, 3D LiDAR"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 1 and ROS 2"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          },
+          {
+            "label": "Communication",
+            "value": "4G, Wi-Fi 6, Bluetooth 5.2"
+          },
+          {
+            "label": "Battery",
+            "value": "15,000 mAh"
+          },
+          {
+            "label": "Sensors",
+            "value": "Built-in foot force sensors and IMU"
+          },
+          {
+            "label": "Audio",
+            "value": "Microphone and speaker"
+          },
+          {
+            "label": "Drive",
+            "value": "Four-wheel configuration"
+          }
+        ]
+      }
+    },
+    {
+      "sort_order": 6,
+      "spec_id": "agilex_limo_pro",
+      "image_filename": "Limo O2.avif",
+      "display_name": "AgileX LIMO PRO V2",
+      "category": "Autonomous Mobile Robot",
+      "is_3d_printer": false,
+      "student_instruction": "",
+      "is_composite": false,
+      "aliases": [
+        "Limo O2",
+        "AgileX LIMO PRO",
+        "AgileX LIMO PRO V2",
+        "AgileX LIMO PRO (AGX-LIMO02)",
+        "AGX-LIMO02",
+        "AgileX LIMO PRO – Mobile Robot",
+        "AgileX LIMO PRO - Mobile Robot",
+        "Limo O2.avif"
+      ],
+      "spec": {
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "AgileX LIMO PRO V2"
+          },
+          {
+            "label": "Computing Board",
+            "value": "NVIDIA Jetson Orin Nano"
+          },
+          {
+            "label": "Camera",
+            "value": "AgileX DaBai RGB-D depth camera"
+          },
+          {
+            "label": "LiDAR",
+            "value": "EAI T-mini Pro, 2D LiDAR, 0–12 m"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 2 Humble"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          },
+          {
+            "label": "Communication",
+            "value": "CAN, USB, Wi-Fi"
+          },
+          {
+            "label": "Payload",
+            "value": "4 kg"
+          },
+          {
+            "label": "Maximum Speed",
+            "value": "1.0 m/s"
+          },
+          {
+            "label": "Mobility",
+            "value": "Mecanum, tracked and Ackermann configurations"
+          }
+        ]
+      }
+    },
+    {
+      "sort_order": 7,
+      "spec_id": "crobot",
+      "image_filename": "Crobot.png",
+      "display_name": "CROBOT Mobile Robot",
+      "category": "Autonomous Mobile Robot",
+      "is_3d_printer": false,
+      "student_instruction": "",
+      "is_composite": false,
+      "aliases": [
+        "Crobot",
+        "CROBOT",
+        "CROBOT Mobile Robot",
+        "Crobot.png"
+      ],
+      "spec": {
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "CROBOT Mobile Robot"
+          },
+          {
+            "label": "Computing Board",
+            "value": "NVIDIA Jetson Xavier NX"
+          },
+          {
+            "label": "Camera",
+            "value": "Intel RealSense RGB-D camera"
+          },
+          {
+            "label": "LiDAR",
+            "value": "RPLIDAR, 2D LiDAR"
+          },
+          {
+            "label": "IMU",
+            "value": "Integrated IMU"
+          },
+          {
+            "label": "Drive",
+            "value": "Two DC motors"
+          },
+          {
+            "label": "Odometry",
+            "value": "Wheel odometry support"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 2 Foxy"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          }
+        ]
+      }
+    },
+    {
+      "sort_order": 8,
+      "spec_id": "booster_k1",
+      "image_filename": "Booster K1.png",
+      "display_name": "Booster K1 Humanoid Robot",
+      "category": "Bipedal Humanoid Robot",
+      "is_3d_printer": false,
+      "student_instruction": "",
+      "is_composite": false,
+      "aliases": [
+        "Booster K1",
+        "Booster K1 Humanoid Robot",
+        "Booster K1 Humanoid",
+        "Booster K1 – Humanoid Robot",
+        "Booster K1 - Humanoid Robot",
+        "Booster K1.png"
+      ],
+      "spec": {
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "Booster K1"
+          },
+          {
+            "label": "Computing Board",
+            "value": "NVIDIA Jetson Orin NX 8 GB (Education edition)"
+          },
+          {
+            "label": "Camera",
+            "value": "Head-mounted stereo depth camera"
+          },
+          {
+            "label": "Microphone",
+            "value": "Integrated microphone array"
+          },
+          {
+            "label": "Speaker",
+            "value": "Integrated speaker"
+          },
+          {
+            "label": "IMU",
+            "value": "9-axis IMU"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 2"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          },
+          {
+            "label": "Communication",
+            "value": "Gigabit Ethernet, Wi-Fi 6, Bluetooth 5.2"
+          },
+          {
+            "label": "Degrees of Freedom",
+            "value": "22"
+          }
+        ]
+      }
+    },
+    {
+      "sort_order": 9,
+      "spec_id": "waveshare_ugv_rover",
+      "image_filename": "Waveshare_UGV_Pi4.jpg",
+      "display_name": "Waveshare UGV Rover (Raspberry Pi 5)",
+      "category": "Six-Wheel, Four-Wheel-Drive Mobile Robot",
+      "is_3d_printer": false,
+      "student_instruction": "",
+      "is_composite": false,
+      "aliases": [
+        "Waveshare UGV Pi4",
+        "Waveshare_UGV_Pi4",
+        "Waveshare UGV Rover",
+        "Waveshare UGV Rover (Raspberry Pi 5)",
+        "Waveshare UGV Rover (SKU 28848)",
+        "Waveshare UGV Rover – Raspberry Pi Platform",
+        "Waveshare UGV Rover - Raspberry Pi Platform",
+        "Waveshare_UGV_Pi4.jpg"
+      ],
+      "spec": {
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "Waveshare UGV Rover, SKU 28848"
+          },
+          {
+            "label": "Computing Board",
+            "value": "Raspberry Pi 5"
+          },
+          {
+            "label": "Secondary Controller",
+            "value": "ESP32"
+          },
+          {
+            "label": "Camera",
+            "value": "5 MP RGB camera, 160° wide-angle"
+          },
+          {
+            "label": "Depth Camera",
+            "value": "OAK-D Lite"
+          },
+          {
+            "label": "LiDAR",
+            "value": "D500, 360° 2D LiDAR"
+          },
+          {
+            "label": "IMU",
+            "value": "9-axis attitude sensor"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 2 Humble"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          },
+          {
+            "label": "Drive",
+            "value": "Six-wheel, 4WD"
+          },
+          {
+            "label": "Additional Features",
+            "value": "Pan-tilt system, independent suspension and encoder motors"
+          }
+        ]
       }
     },
     {
       "sort_order": 10,
       "spec_id": "doosan_a0509s",
       "image_filename": "Doosan Robotic Arm_A0509s.png",
-      "display_name": "Doosan A0509S",
+      "display_name": "Doosan A0509S Robotic Arm",
       "category": "Six-Axis Collaborative Manipulator",
       "is_3d_printer": false,
       "student_instruction": "",
@@ -359,29 +577,174 @@
         "Doosan Robotic Arm A0509s",
         "Doosan Robotic Arm_A0509s",
         "Doosan A0509S",
+        "Doosan A0509S Robotic Arm",
         "Doosan A0509S – Collaborative Robotic Arm",
         "Doosan A0509S - Collaborative Robotic Arm",
         "Doosan Robotic Arm_A0509s.png"
       ],
       "spec": {
-        "is_composite": false,
-        "model_and_category": "Doosan A0509S — Six-axis collaborative arm (5 kg payload; 903 mm reach; ±0.03 mm repeatability)",
-        "main_board_controller": "Doosan integrated robot controller",
-        "processor_ai_capability": "Not specified",
-        "camera": "External RGB / RGB-D camera",
-        "lidar": "Not integrated",
-        "imu_sensors": "Joint and force/torque sensing",
-        "communication_interfaces": "Ethernet TCP/IP, RS-485, controller I/O",
-        "communication_protocols": "Ethernet TCP/IP, RS-485, controller I/O",
-        "sdk_programming_support": "DART Platform, ROS drivers",
-        "ros_compatibility": "DART Platform, ROS drivers",
-        "external_sensors_peripherals": "External RGB / RGB-D camera; joint and force/torque sensing; controller I/O",
-        "mechanical_operational_specs": "Six-axis collaborative arm; 5 kg payload; 903 mm reach; ±0.03 mm repeatability",
-        "physical_verification_note": "Verify Doosan integrated robot controller, DART Platform / ROS drivers, external RGB / RGB-D camera, and Ethernet TCP/IP / RS-485 / controller I/O connections."
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "Doosan A0509S"
+          },
+          {
+            "label": "Controller",
+            "value": "Integrated Doosan robot controller"
+          },
+          {
+            "label": "Degrees of Freedom",
+            "value": "6 DOF"
+          },
+          {
+            "label": "Payload",
+            "value": "5 kg"
+          },
+          {
+            "label": "Reach",
+            "value": "903 mm"
+          },
+          {
+            "label": "Gripper",
+            "value": "Two-finger gripper"
+          },
+          {
+            "label": "Camera",
+            "value": "External vision camera support"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 2 Humble"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          },
+          {
+            "label": "Communication",
+            "value": "Ethernet TCP/IP, RS-485"
+          }
+        ]
       }
     },
     {
       "sort_order": 11,
+      "spec_id": "ufactory_lite_6",
+      "image_filename": "Ufactory Lite 6.png",
+      "display_name": "UFACTORY Lite 6 Robotic Arm",
+      "category": "Six-Axis Desktop Robotic Arm",
+      "is_3d_printer": false,
+      "student_instruction": "",
+      "is_composite": false,
+      "aliases": [
+        "Ufactory Lite 6",
+        "UFACTORY Lite 6",
+        "UFACTORY Lite 6 Robotic Arm",
+        "UFACTORY Lite 6 – Robotic Arm",
+        "UFACTORY Lite 6 - Robotic Arm",
+        "Ufactory Lite 6.png"
+      ],
+      "spec": {
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "UFACTORY Lite 6"
+          },
+          {
+            "label": "Controller",
+            "value": "Integrated UFACTORY controller"
+          },
+          {
+            "label": "Programming Interface",
+            "value": "Python-based SDK"
+          },
+          {
+            "label": "Degrees of Freedom",
+            "value": "6 DOF"
+          },
+          {
+            "label": "Payload",
+            "value": "0.5 kg"
+          },
+          {
+            "label": "Reach",
+            "value": "440 mm"
+          },
+          {
+            "label": "Camera",
+            "value": "External camera support"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS 2"
+          },
+          {
+            "label": "Communication",
+            "value": "Ethernet TCP/IP, RS-485"
+          }
+        ]
+      }
+    },
+    {
+      "sort_order": 12,
+      "spec_id": "dobot_magician",
+      "image_filename": "Dobot Magician.jpg",
+      "display_name": "DOBOT Magician Robotic Arm",
+      "category": "Desktop 4-Axis Robotic Manipulator",
+      "is_3d_printer": false,
+      "student_instruction": "",
+      "is_composite": false,
+      "aliases": [
+        "Dobot Magician",
+        "DOBOT Magician",
+        "DOBOT Magician Robotic Arm",
+        "DOBOT Magician – Robotic Manipulator",
+        "DOBOT Magician - Robotic Manipulator",
+        "Dobot Magician.jpg"
+      ],
+      "spec": {
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "DOBOT Magician"
+          },
+          {
+            "label": "Controller",
+            "value": "Integrated DOBOT controller"
+          },
+          {
+            "label": "Degrees of Freedom",
+            "value": "4 DOF"
+          },
+          {
+            "label": "Gripper",
+            "value": "Suction-cup-based gripper"
+          },
+          {
+            "label": "Camera",
+            "value": "Vision camera support"
+          },
+          {
+            "label": "Additional Equipment",
+            "value": "Conveyor belt integration"
+          },
+          {
+            "label": "Programming",
+            "value": "Python and C++"
+          },
+          {
+            "label": "Communication",
+            "value": "USB, UART"
+          },
+          {
+            "label": "ROS Support",
+            "value": "Compatible ROS drivers"
+          }
+        ]
+      }
+    },
+    {
+      "sort_order": 13,
       "spec_id": "hiwonder_jetauto",
       "image_filename": "Jet Auto Car Robot.jpg",
       "display_name": "JetAuto Mobile Robot",
@@ -398,87 +761,40 @@
         "Jet Auto Car Robot.jpg"
       ],
       "spec": {
-        "is_composite": false,
-        "model_and_category": "JetAuto Mobile Robot — Mecanum-wheel mobile platform (omnidirectional movement)",
-        "main_board_controller": "NVIDIA Jetson Nano (original configuration)",
-        "processor_ai_capability": "NVIDIA Jetson Nano (original configuration)",
-        "camera": "RGB-D depth camera; exact model to verify",
-        "lidar": "RPLIDAR A1 / EAI G4, 2D (configuration-dependent)",
-        "imu_sensors": "IMU, configuration-dependent",
-        "communication_interfaces": "USB, serial, Wi-Fi",
-        "communication_protocols": "USB, serial, Wi-Fi",
-        "sdk_programming_support": "ROS",
-        "ros_compatibility": "ROS",
-        "external_sensors_peripherals": "RGB-D depth camera (exact model to verify); RPLIDAR A1 / EAI G4 2D LiDAR (configuration-dependent); IMU (configuration-dependent)",
-        "mechanical_operational_specs": "Mecanum-wheel mobile platform; omnidirectional movement",
-        "physical_verification_note": "Verify installed compute board (NVIDIA Jetson Nano original configuration vs current), exact RGB-D depth camera model, installed 2D LiDAR (RPLIDAR A1 vs EAI G4), IMU configuration, and ROS environment."
-      }
-    },
-    {
-      "sort_order": 12,
-      "spec_id": "ufactory_lite_6",
-      "image_filename": "Ufactory Lite 6.png",
-      "display_name": "UFACTORY Lite 6",
-      "category": "Six-Axis Desktop Robotic Arm",
-      "is_3d_printer": false,
-      "student_instruction": "",
-      "is_composite": false,
-      "aliases": [
-        "Ufactory Lite 6",
-        "UFACTORY Lite 6",
-        "UFACTORY Lite 6 – Robotic Arm",
-        "UFACTORY Lite 6 - Robotic Arm",
-        "Ufactory Lite 6.png"
-      ],
-      "spec": {
-        "is_composite": false,
-        "model_and_category": "UFACTORY Lite 6 — Six-axis manipulator (600 g payload; 440 mm reach; ±0.5 mm repeatability)",
-        "main_board_controller": "Integrated UFACTORY controller",
-        "processor_ai_capability": "Not specified",
-        "camera": "External vision camera",
-        "lidar": "Not integrated",
-        "imu_sensors": "Joint sensing",
-        "communication_interfaces": "Ethernet TCP/IP, RS-485, Modbus RTU",
-        "communication_protocols": "Ethernet TCP/IP, RS-485, Modbus RTU",
-        "sdk_programming_support": "UFACTORY SDK, ROS",
-        "ros_compatibility": "UFACTORY SDK, ROS",
-        "external_sensors_peripherals": "External vision camera; joint sensing; RS-485 / Modbus RTU interface",
-        "mechanical_operational_specs": "Six-axis manipulator; 600 g payload; 440 mm reach; ±0.5 mm repeatability",
-        "physical_verification_note": "Verify integrated UFACTORY controller, UFACTORY SDK / ROS setup, Ethernet TCP/IP / RS-485 / Modbus RTU connections, and external vision camera if required."
-      }
-    },
-    {
-      "sort_order": 13,
-      "spec_id": "bambu_x1_carbon",
-      "image_filename": "Bambulab X1 Carbon.png",
-      "display_name": "Bambu Lab X1 Carbon (3D Printer)",
-      "category": "FDM 3D Printer",
-      "is_3d_printer": true,
-      "student_instruction": "The filament must be provided by the student. Only Bambu Lab filament should be used.",
-      "is_composite": false,
-      "aliases": [
-        "Bambulab X1 Carbon",
-        "Bambu Lab X1 Carbon",
-        "Bambu Lab X1 Carbon (3D Printer)",
-        "Bambu Lab X1 Carbon – 3D Printer",
-        "Bambu Lab X1 Carbon - 3D Printer",
-        "Bambulab X1 Carbon.png"
-      ],
-      "spec": {
-        "is_composite": false,
-        "model_and_category": "Bambu Lab X1 Carbon (3D Printer) — FDM printing (256 × 256 × 256 mm build volume)",
-        "main_board_controller": "Dual-core Cortex-M4 motion controller; quad-core ARM A7 application processor; 2 TOPS NPU",
-        "processor_ai_capability": "Quad-core ARM A7 application processor; 2 TOPS NPU",
-        "camera": "Built-in 1080p chamber camera",
-        "lidar": "Micro LiDAR for print inspection; not navigation LiDAR",
-        "imu_sensors": "Printer monitoring and calibration sensors",
-        "communication_interfaces": "Wi-Fi, USB, Bambu-Bus",
-        "communication_protocols": "Wi-Fi, USB, Bambu-Bus",
-        "sdk_programming_support": "Bambu Studio",
-        "ros_compatibility": "Not applicable",
-        "external_sensors_peripherals": "Micro LiDAR for print inspection; printer monitoring and calibration sensors; built-in 1080p chamber camera; Bambu-Bus (only Bambu Lab filament permitted)",
-        "mechanical_operational_specs": "FDM printing; 256 × 256 × 256 mm build volume",
-        "physical_verification_note": "Verify built-in 1080p chamber camera, Micro LiDAR print inspection status, Bambu Studio job readiness, and student-provided Bambu Lab filament prior to printing."
+        "bullets": [
+          {
+            "label": "Model",
+            "value": "Hiwonder JetAuto"
+          },
+          {
+            "label": "Computing Board",
+            "value": "NVIDIA Jetson Nano"
+          },
+          {
+            "label": "Camera",
+            "value": "RGB-D depth camera"
+          },
+          {
+            "label": "LiDAR",
+            "value": "2D LiDAR (RPLIDAR A1 / EAI G4)"
+          },
+          {
+            "label": "IMU",
+            "value": "Integrated IMU"
+          },
+          {
+            "label": "Communication",
+            "value": "USB, Serial, Wi-Fi"
+          },
+          {
+            "label": "ROS Support",
+            "value": "ROS"
+          },
+          {
+            "label": "Drive",
+            "value": "Mecanum-wheel omnidirectional platform"
+          }
+        ]
       }
     }
   ]
