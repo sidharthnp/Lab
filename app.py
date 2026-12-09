@@ -103,6 +103,46 @@ CSV_COLUMNS = [
     "advisor_note",
 ]
 
+STUDENT_CSV_COLUMNS = [
+    "Full Name",
+    "Amrita Email",
+    "Roll Number",
+    "Mobile Number",
+    "Registered Date",
+    "Account Status",
+    "Recovery PIN Configured",
+    "Total Applications",
+    "Approved",
+    "Pending",
+    "Rejected",
+    "Applied Utilities",
+    "Latest Request ID",
+]
+
+ALL_REQUESTS_CSV_COLUMNS = [
+    "Request ID",
+    "Status",
+    "Created At",
+    "Decided At",
+    "Person Name",
+    "Roll Number",
+    "Mobile Number",
+    "Department",
+    "Advisor Name",
+    "Utility",
+    "In Time",
+    "Start Time",
+    "Schedule",
+    "Purpose",
+    "Remarks",
+    "Filament Type",
+    "Filament Weight",
+    "Estimated Print Time",
+    "Technician Station",
+    "Advisor Station",
+    "Advisor Note",
+]
+
 
 def _is_3d_printer_utility(name: str) -> bool:
     lower = str(name or "").strip().lower()
@@ -1122,6 +1162,7 @@ class LabDashboardNode:
         if not isinstance(items, list):
             return
         ts = now_str()
+        loaded_spec_ids: list[str] = []
         for idx, item in enumerate(items, start=1):
             if not isinstance(item, dict):
                 continue
@@ -1130,6 +1171,7 @@ class LabDashboardNode:
             display_name = str(item.get("display_name", "")).strip()
             if not spec_id or not image_filename or not display_name:
                 continue
+            loaded_spec_ids.append(spec_id)
             sort_order = int(item.get("sort_order") or idx)
             category = str(item.get("category", "")).strip()
             stored_payload = {
@@ -1161,6 +1203,12 @@ class LabDashboardNode:
                     json.dumps(stored_payload, ensure_ascii=False),
                     ts,
                 ),
+            )
+        if loaded_spec_ids:
+            placeholders = ",".join("?" for _ in loaded_spec_ids)
+            conn.execute(
+                f"DELETE FROM equipment_specs WHERE spec_id NOT IN ({placeholders})",
+                tuple(loaded_spec_ids),
             )
 
     def list_equipment_specs(self) -> list[dict[str, Any]]:
@@ -1344,6 +1392,8 @@ class LabDashboardNode:
 
         if not full_name:
             raise ValueError("Full Name is required.")
+        if not roll_number:
+            raise ValueError("Roll Number is required.")
         if not AMRITA_EMAIL_RE.fullmatch(raw_email):
             raise ValueError(
                 "Please register using your Amrita email (@cb.students.amrita.edu or @cb.amrita.edu)."
@@ -1354,9 +1404,6 @@ class LabDashboardNode:
             raise ValueError("Password and Confirm Password do not match.")
         if recovery_pin and len(recovery_pin) < 4:
             raise ValueError("Recovery PIN must be at least 4 characters long.")
-
-        if not roll_number:
-            roll_number = raw_email.split("@", 1)[0]
 
         salt_hex, hash_hex = _hash_password(password)
         recovery_pin_hash = _hash_recovery_pin(recovery_pin) if recovery_pin else ""
@@ -3559,29 +3606,140 @@ class LabDashboardNode:
             tmp_path.replace(self.csv_path)
         return self.csv_path
 
+    def build_students_csv_bytes(self) -> bytes:
+        students = self.list_registered_students()
+        all_requests = self.list_requests()
+
+        reqs_by_email: dict[str, list[dict[str, Any]]] = {}
+        reqs_by_roll: dict[str, list[dict[str, Any]]] = {}
+        for req in all_requests:
+            sub = str(req.get("submitted_by", "") or "").strip().lower()
+            if sub:
+                reqs_by_email.setdefault(sub, []).append(req)
+            else:
+                roll = str(req.get("roll_number", "") or "").strip().lower()
+                if roll:
+                    reqs_by_roll.setdefault(roll, []).append(req)
+
+        buf = io.StringIO(newline="")
+        writer = csv.DictWriter(buf, fieldnames=STUDENT_CSV_COLUMNS)
+        writer.writeheader()
+        for stu in students:
+            email_key = str(stu.get("username", "") or "").strip().lower()
+            roll_key = str(stu.get("roll_number", "") or "").strip().lower()
+            stu_reqs = list(reqs_by_email.get(email_key, []))
+            if roll_key and roll_key in reqs_by_roll:
+                stu_reqs.extend(reqs_by_roll[roll_key])
+                stu_reqs.sort(key=lambda r: str(r.get("created_at", "")), reverse=True)
+
+            approved_count = sum(1 for r in stu_reqs if r.get("status") == "APPROVED")
+            pending_count = sum(1 for r in stu_reqs if r.get("status") in ("PENDING_TECH", "PENDING"))
+            rejected_count = sum(1 for r in stu_reqs if r.get("status") == "REJECTED")
+            applied_utilities = ", ".join(
+                dict.fromkeys(
+                    str(r.get("utility", "") or "").strip()
+                    for r in stu_reqs
+                    if str(r.get("utility", "") or "").strip()
+                )
+            )
+            latest_request_id = str(stu_reqs[0].get("request_code", "") or "") if stu_reqs else ""
+
+            writer.writerow(
+                {
+                    "Full Name": stu.get("full_name", ""),
+                    "Amrita Email": stu.get("username", ""),
+                    "Roll Number": stu.get("roll_number", ""),
+                    "Mobile Number": stu.get("mobile_number", ""),
+                    "Registered Date": stu.get("created_at", ""),
+                    "Account Status": stu.get("account_status", "Active"),
+                    "Recovery PIN Configured": "Yes" if stu.get("has_recovery_pin") else "No",
+                    "Total Applications": len(stu_reqs),
+                    "Approved": approved_count,
+                    "Pending": pending_count,
+                    "Rejected": rejected_count,
+                    "Applied Utilities": applied_utilities,
+                    "Latest Request ID": latest_request_id,
+                }
+            )
+        return buf.getvalue().encode("utf-8-sig")
+
+    def build_all_requests_csv_bytes(self) -> bytes:
+        rows = self.list_requests()
+        buf = io.StringIO(newline="")
+        writer = csv.DictWriter(buf, fieldnames=ALL_REQUESTS_CSV_COLUMNS)
+        writer.writeheader()
+        for r in rows:
+            writer.writerow(
+                {
+                    "Request ID": r.get("request_code", ""),
+                    "Status": r.get("status", ""),
+                    "Created At": r.get("created_at", ""),
+                    "Decided At": r.get("decided_at", ""),
+                    "Person Name": r.get("person_name", ""),
+                    "Roll Number": r.get("roll_number", ""),
+                    "Mobile Number": r.get("mobile_number", ""),
+                    "Department": r.get("department", ""),
+                    "Advisor Name": r.get("advisor_name", ""),
+                    "Utility": r.get("utility", ""),
+                    "In Time": r.get("in_time", ""),
+                    "Start Time": r.get("start_time", ""),
+                    "Schedule": r.get("schedule_when", ""),
+                    "Purpose": r.get("purpose", ""),
+                    "Remarks": r.get("remarks", ""),
+                    "Filament Type": r.get("filament_type", ""),
+                    "Filament Weight": r.get("filament_weight", ""),
+                    "Estimated Print Time": r.get("estimated_print_time", ""),
+                    "Technician Station": r.get("technician_station", ""),
+                    "Advisor Station": r.get("advisor_station", ""),
+                    "Advisor Note": r.get("advisor_note", ""),
+                }
+            )
+        return buf.getvalue().encode("utf-8-sig")
+
+    def _fetch_peer_csv_bytes(self, peer_path: str) -> bytes | None:
+        with self.lock:
+            peer = dict(self.connected_peer) if self.connected_peer else None
+        if not peer:
+            return None
+        url = f"{_peer_base_url(peer)}{peer_path}"
+        req = urllib.request.Request(
+            url,
+            headers={"X-Pair-Token": peer["pair_token"]},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                if resp.status == 200:
+                    return resp.read()
+        except Exception:
+            pass
+        return None
+
     def export_csv_bytes(self) -> bytes:
         if self.cloud_mode or self.role == "technician":
             self.write_approved_csv()
             return self.csv_path.read_bytes()
 
         # Lab in Charge role: fetch live CSV directly from connected Lab Technician PC if reachable
-        with self.lock:
-            peer = dict(self.connected_peer) if self.connected_peer else None
-        if peer:
-            url = f"{_peer_base_url(peer)}/api/peer/csv-export"
-            req = urllib.request.Request(
-                url,
-                headers={"X-Pair-Token": peer["pair_token"]},
-                method="GET",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=3.5) as resp:
-                    if resp.status == 200:
-                        return resp.read()
-            except Exception:
-                pass
+        peer_bytes = self._fetch_peer_csv_bytes("/api/peer/csv-export")
+        if peer_bytes is not None:
+            return peer_bytes
 
         return self.build_approved_csv_bytes()
+
+    def export_students_csv_bytes(self) -> bytes:
+        if not self.cloud_mode and self.role != "technician":
+            peer_bytes = self._fetch_peer_csv_bytes("/api/peer/students-export")
+            if peer_bytes is not None:
+                return peer_bytes
+        return self.build_students_csv_bytes()
+
+    def export_all_requests_csv_bytes(self) -> bytes:
+        if not self.cloud_mode and self.role != "technician":
+            peer_bytes = self._fetch_peer_csv_bytes("/api/peer/requests-export")
+            if peer_bytes is not None:
+                return peer_bytes
+        return self.build_all_requests_csv_bytes()
 
     # ------------------------------------------------------------------
     # Background Sync, Heartbeat & LAN Discovery Threads
@@ -3881,6 +4039,16 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_csv_response(self, csv_bytes: bytes, filename: str | None = None) -> None:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            if filename:
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(csv_bytes)))
+            self.end_headers()
+            self.wfile.write(csv_bytes)
+
         def _extract_auth_token(self, parsed_url: urllib.parse.SplitResult) -> str | None:
             header_tok = self.headers.get("X-Auth-Token")
             if header_tok:
@@ -3992,12 +4160,19 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
             if path == "/api/peer/csv-export":
                 if not self._require_pair_auth():
                     return
-                csv_bytes = node.export_csv_bytes()
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "text/csv; charset=utf-8")
-                self.send_header("Content-Length", str(len(csv_bytes)))
-                self.end_headers()
-                self.wfile.write(csv_bytes)
+                self._send_csv_response(node.export_csv_bytes())
+                return
+
+            if path == "/api/peer/students-export":
+                if not self._require_pair_auth():
+                    return
+                self._send_csv_response(node.build_students_csv_bytes())
+                return
+
+            if path == "/api/peer/requests-export":
+                if not self._require_pair_auth():
+                    return
+                self._send_csv_response(node.build_all_requests_csv_bytes())
                 return
 
             if path == "/api/state":
@@ -4010,15 +4185,22 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
             if path == "/api/csv/export":
                 if not self._require_staff_auth(parsed):
                     return
-                csv_bytes = node.export_csv_bytes()
                 filename = f"approved_utility_requests_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "text/csv; charset=utf-8")
-                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(csv_bytes)))
-                self.end_headers()
-                self.wfile.write(csv_bytes)
+                self._send_csv_response(node.export_csv_bytes(), filename=filename)
+                return
+
+            if path == "/api/students/export":
+                if not self._require_staff_auth(parsed):
+                    return
+                filename = f"registered_students_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+                self._send_csv_response(node.export_students_csv_bytes(), filename=filename)
+                return
+
+            if path == "/api/requests/export":
+                if not self._require_staff_auth(parsed):
+                    return
+                filename = f"all_utility_applications_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+                self._send_csv_response(node.export_all_requests_csv_bytes(), filename=filename)
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found."})
