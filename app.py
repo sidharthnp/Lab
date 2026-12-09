@@ -862,6 +862,7 @@ class LabDashboardNode:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.data_dir / "lab_dashboard.db"
         self.csv_path = Path(csv_path) if csv_path is not None else (self.data_dir / "approved_utility_requests.csv")
+        self.default_csv_dir = self.csv_path.parent
         self.index_html_path = self.asset_dir / "index.html"
         self.equipment_dir = self._resolve_equipment_dir(equipment_dir)
         self.cloud_mode = bool(cloud_mode)
@@ -927,6 +928,17 @@ class LabDashboardNode:
                     self.connected_peer = peer_obj
             except json.JSONDecodeError:
                 pass
+
+        # Restore persisted custom CSV save folder on local desktop PCs
+        if not self.cloud_mode:
+            saved_csv_dir = (self._get_setting("csv_save_dir") or "").strip()
+            if saved_csv_dir:
+                try:
+                    custom_dir = Path(saved_csv_dir).expanduser().resolve()
+                    custom_dir.mkdir(parents=True, exist_ok=True)
+                    self.csv_path = custom_dir / "approved_utility_requests.csv"
+                except Exception:
+                    pass
 
         # Keep local CSV synced on startup on both Lab Technician and Lab in Charge PCs
         if self._has_approved_requests():
@@ -3964,6 +3976,10 @@ class LabDashboardNode:
             },
             "csv_info": {
                 "path": str(self.csv_path),
+                "dir": str(self.csv_path.parent),
+                "default_dir": str(self.default_csv_dir),
+                "configured": (self._get_setting("csv_folder_confirmed") == "1"),
+                "cloud_mode": bool(self.cloud_mode),
                 "exists": self.csv_path.exists(),
                 "approved_rows": approved_count,
                 "approved_count": approved_count,
@@ -3975,6 +3991,49 @@ class LabDashboardNode:
         if session_user and active_role == "technician":
             state_payload["registered_students"] = self.list_registered_students()
         return state_payload
+
+    def set_csv_save_directory(self, folder_path: str) -> dict[str, Any]:
+        raw = str(folder_path or "").strip()
+        if not raw:
+            raise ValueError("Please provide a valid folder path for saving the CSV file.")
+        target_dir = Path(raw).expanduser().resolve()
+        try:
+            target_dir.mkdir(parents=True, exist_ok=True)
+        except Exception as exc:
+            raise ValueError(f"Could not create or access folder '{target_dir}': {exc}") from exc
+        if not target_dir.is_dir():
+            raise ValueError(f"'{target_dir}' is not a valid directory.")
+        with self.csv_lock:
+            self.csv_path = target_dir / "approved_utility_requests.csv"
+        self._set_setting("csv_save_dir", str(target_dir))
+        self._set_setting("csv_folder_confirmed", "1")
+        self.write_approved_csv()
+        return {
+            "csv_dir": str(target_dir),
+            "csv_path": str(self.csv_path),
+            "exists": self.csv_path.exists(),
+        }
+
+    def browse_csv_directory(self) -> str:
+        if self.cloud_mode:
+            return ""
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            try:
+                root.attributes("-topmost", True)
+            except Exception:
+                pass
+            chosen = filedialog.askdirectory(
+                title="Select Folder for Auto-Saving AIR Lab CSV",
+                initialdir=str(self.csv_path.parent),
+            )
+            root.destroy()
+            return str(Path(chosen).resolve()) if chosen else ""
+        except Exception:
+            return ""
 
     def start_background_workers(self) -> None:
         if self.cloud_mode:
@@ -4606,6 +4665,26 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.OK, {"ok": True, **res, "state": node.get_dashboard_state(token=tok)})
                 return
 
+            if path == "/api/csv/location":
+                if not self._require_staff_auth(parsed):
+                    return
+                try:
+                    info = node.set_csv_save_directory(str(body.get("csv_dir", "")))
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"ok": True, **info, "state": node.get_dashboard_state(token=tok)},
+                    )
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/csv/browse":
+                if not self._require_staff_auth(parsed):
+                    return
+                chosen = node.browse_csv_directory()
+                self._send_json(HTTPStatus.OK, {"ok": True, "csv_dir": chosen})
+                return
+
             if path == "/api/requests/decide":
                 try:
                     rec = node.decide_utility_request(
@@ -4729,7 +4808,10 @@ def main(argv: list[str] | None = None) -> int:
     if not env_cloud and not explicit_local_server:
         cloud_url = os.getenv("LAB_DASH_CLOUD_URL", CLOUD_PORTAL_URL).strip()
         if cloud_url and _is_cloud_portal_reachable(cloud_url, timeout=3.5):
-            _launch_desktop_app_window(cloud_url)
+            exe_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+            sep = "&" if "?" in cloud_url else "?"
+            launch_url = f"{cloud_url}{sep}exe_dir={urllib.parse.quote(str(exe_dir))}"
+            _launch_desktop_app_window(launch_url)
             return 0
     effective_port = args.port
     if effective_port == 0 and os.getenv("PORT", "").isdigit():

@@ -2661,6 +2661,61 @@
       </div>
     </div>
 
+    <!-- CSV AUTO-SAVE FOLDER SETUP MODAL (LAB TECHNICIAN & LAB IN CHARGE ONLY) -->
+    <div id="csvFolderSetupModal" class="modal-backdrop hidden" onclick="if (event.target === this) closeCsvFolderModal()">
+      <div class="modal-card notify-modal-card" role="dialog" aria-modal="true" aria-labelledby="csvFolderModalTitle">
+        <div class="notify-modal-header">
+          <div>
+            <h3 id="csvFolderModalTitle" style="font-size:16px;font-weight:800;color:var(--primary-deep);margin:0;">CSV Auto-Save Folder Setup</h3>
+            <span class="spec-cat-pill" id="csvFolderModalSubtitle">Save approved requests automatically on this PC</span>
+          </div>
+          <button type="button" class="btn-outline btn-sm" onclick="closeCsvFolderModal()">Close</button>
+        </div>
+        <div class="notify-modal-body">
+          <p style="font-size:13px;color:var(--text);margin:0 0 12px 0;line-height:1.5;">
+            Choose the folder on this PC where <strong>approved_utility_requests.csv</strong> will be created and automatically updated whenever Lab Technician or Lab in Charge approves or saves a request.
+          </p>
+          <div id="csvExeHintBox" class="hidden" style="background:#fdf2f6;border:1px solid var(--primary-border);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;">
+            <div style="font-weight:700;color:var(--primary-deep);margin-bottom:3px;">EXE Folder on This PC (Recommended):</div>
+            <div id="csvExeHintPath" style="font-family:Consolas,monospace;word-break:break-all;color:#1e293b;"></div>
+          </div>
+
+          <!-- Local EXE Server Mode Controls -->
+          <div id="csvLocalModePanel" class="hidden">
+            <div class="form-group" style="margin-bottom:10px;">
+              <label for="csvDirInput">Local CSV Save Folder Path <span class="req">*</span></label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="text" id="csvDirInput" placeholder="e.g. C:\Users\HP\Desktop\ANTIGRAVITY\00_PORTABLE_EXECUTABLES" style="flex:1;" />
+                <button type="button" class="btn-outline btn-sm" id="csvBrowseBtn" onclick="browseLocalCsvFolder()">Browse...</button>
+              </div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">If this folder does not exist yet, it will be created automatically.</div>
+            </div>
+          </div>
+
+          <!-- Cloud / Render Browser Folder Picker Controls -->
+          <div id="csvCloudModePanel" class="hidden">
+            <div id="csvSavedHandleBanner" class="hidden" style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;color:#065f46;">
+              <div style="font-weight:700;margin-bottom:6px;">Previously selected folder: <span id="csvSavedHandleName"></span></div>
+              <button type="button" class="btn-success btn-sm" id="csvReconnectBtn" onclick="reconnectSavedBrowserCsvFolder()">Enable Auto-Save to This Folder</button>
+            </div>
+            <div id="csvPickerActionRow" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+              <button type="button" class="btn-primary btn-sm" id="csvPickBrowserBtn" onclick="pickBrowserCsvFolder()">Choose Folder on This PC</button>
+              <span style="font-size:12px;color:var(--muted);">Select the folder where <code>LabUtilityDashboard.exe</code> is kept.</span>
+            </div>
+            <div id="csvNoFsApiNote" class="hidden" style="font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;">
+              Your current browser does not support direct folder auto-save. Open via Edge/Chrome or run <code>LabUtilityDashboard.exe --local</code> for direct folder auto-saving.
+            </div>
+          </div>
+
+          <div id="csvFolderStatusMsg" class="hidden" style="margin-top:8px;font-size:12.5px;font-weight:600;"></div>
+        </div>
+        <div class="notify-modal-footer">
+          <button type="button" class="btn-outline btn-sm" onclick="closeCsvFolderModal()">Later</button>
+          <button type="button" class="btn-primary btn-sm hidden" id="csvSaveLocalBtn" onclick="saveLocalCsvFolder()">Create &amp; Save CSV Here</button>
+        </div>
+      </div>
+    </div>
+
     <!-- INCOMING CONNECTION REQUESTS BANNER -->
     <div id="incomingRequestsContainer"></div>
 
@@ -3096,7 +3151,10 @@
             <div style="color:var(--muted);margin-bottom:2px;">Auto-Saved CSV on Lab Technician PC:</div>
             <div class="csv-path" id="techCsvPath">-</div>
           </div>
-          <span class="badge badge-approved" id="techCsvStatusBadge">0 Approved Saved</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-approved" id="techCsvStatusBadge">0 Approved Saved</span>
+            <button type="button" class="btn-outline btn-sm" id="techChangeCsvFolderBtn" onclick="openCsvFolderModal(true)">Set Folder</button>
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -3208,7 +3266,10 @@
             <div style="color:var(--muted);margin-bottom:2px;">Auto-Saved CSV on Lab in Charge PC:</div>
             <div class="csv-path" id="advCsvPath">-</div>
           </div>
-          <span class="badge badge-approved" id="advCsvStatusBadge">0 Saved</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-approved" id="advCsvStatusBadge">0 Saved</span>
+            <button type="button" class="btn-outline btn-sm" id="advChangeCsvFolderBtn" onclick="openCsvFolderModal(true)">Set Folder</button>
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -3327,6 +3388,9 @@
       document.getElementById("student3dPrinterNotice")?.classList.add("hidden");
       document.getElementById("equipmentSpecModal")?.classList.add("hidden");
       document.getElementById("sequentialNotifyModal")?.classList.add("hidden");
+      document.getElementById("csvFolderSetupModal")?.classList.add("hidden");
+      csvPromptCheckedThisLogin = false;
+      lastSyncedCsvSig = "";
       document.getElementById("appView").classList.add("hidden");
       document.getElementById("loginView").classList.remove("hidden");
       startCarouselLoop();
@@ -4388,6 +4452,7 @@
       document.getElementById("loginView").classList.add("hidden");
       document.getElementById("appView").classList.remove("hidden");
       renderState(initialState);
+      maybePromptCsvFolderSetup(initialState);
       if (!pollTimer) {
         pollTimer = setInterval(refreshState, 1800);
       }
@@ -4632,6 +4697,327 @@
     function exportCsv() {
       if (!authToken) return;
       window.location.href = `/api/csv/export?token=${encodeURIComponent(authToken)}`;
+    }
+
+    // ============================================================
+    // CSV AUTO-SAVE FOLDER SETUP & LOCAL PC AUTO-SYNC (ADMIN & ADVISOR)
+    // ============================================================
+    const CSV_EXE_DIR_HINT = (() => {
+      try {
+        const q = new URLSearchParams(window.location.search).get("exe_dir");
+        if (q && q.trim()) {
+          localStorage.setItem("airlab_exe_dir_hint", q.trim());
+          return q.trim();
+        }
+        return localStorage.getItem("airlab_exe_dir_hint") || "";
+      } catch (_) {
+        return "";
+      }
+    })();
+
+    let browserCsvDirHandle = null;
+    let savedBrowserCsvDirHandle = null;
+    let lastSyncedCsvSig = "";
+    let csvSyncInFlight = false;
+    let csvPromptCheckedThisLogin = false;
+
+    function openCsvHandleDb() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error("IndexedDB unavailable"));
+        const req = indexedDB.open("airlab_csv_fs_db", 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("handles")) {
+            db.createObjectStore("handles");
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadSavedBrowserCsvHandle() {
+      try {
+        const db = await openCsvHandleDb();
+        return await new Promise((resolve) => {
+          const tx = db.transaction("handles", "readonly");
+          const getReq = tx.objectStore("handles").get("csv_dir_handle");
+          getReq.onsuccess = () => resolve(getReq.result || null);
+          getReq.onerror = () => resolve(null);
+        });
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function persistBrowserCsvHandle(handle) {
+      try {
+        const db = await openCsvHandleDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction("handles", "readwrite");
+          tx.objectStore("handles").put(handle, "csv_dir_handle");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (_) {}
+    }
+
+    function computeCsvSyncSignature(st) {
+      if (!st) return "";
+      const reqs = Array.isArray(st.utility_requests) ? st.utility_requests : [];
+      const saved = reqs.filter(r => r.status === "APPROVED" || r.status === "PENDING");
+      return saved.map(r => `${r.request_code}|${r.status}|${r.decided_at || ""}|${r.technician_note || ""}|${r.advisor_note || ""}`).join(";;");
+    }
+
+    async function writeLiveCsvToBrowserFolder(force = false) {
+      if (!authToken || !browserCsvDirHandle || csvSyncInFlight) return false;
+      const st = currentState;
+      const sig = computeCsvSyncSignature(st);
+      if (!force && sig === lastSyncedCsvSig) return true;
+      csvSyncInFlight = true;
+      try {
+        const perm = await browserCsvDirHandle.queryPermission({ mode: "readwrite" });
+        if (perm !== "granted") {
+          return false;
+        }
+        const resp = await fetch("/api/csv/export", {
+          method: "GET",
+          headers: { "Authorization": `Bearer ${authToken}`, "X-Auth-Token": authToken },
+        });
+        if (!resp.ok) return false;
+        const blob = await resp.blob();
+        const fileHandle = await browserCsvDirHandle.getFileHandle("approved_utility_requests.csv", { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        lastSyncedCsvSig = sig;
+        if (currentState) updateCsvPathDisplays(currentState);
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        csvSyncInFlight = false;
+      }
+    }
+
+    function updateCsvPathDisplays(st) {
+      const csvInfo = st.csv_info || {};
+      const savedCnt = csvInfo.saved_count ?? csvInfo.approved_rows ?? csvInfo.approved_count ?? 0;
+      const isCloud = Boolean(csvInfo.cloud_mode);
+
+      let displayPath = csvInfo.path || "-";
+      let badgeSuffix = csvInfo.exists ? "(Saved on Disk)" : "";
+      if (isCloud) {
+        if (browserCsvDirHandle) {
+          displayPath = `${browserCsvDirHandle.name}\\approved_utility_requests.csv (Auto-Saving on This PC)`;
+          badgeSuffix = "(Auto-Saved on This PC)";
+        } else if (savedBrowserCsvDirHandle) {
+          displayPath = `${savedBrowserCsvDirHandle.name}\\approved_utility_requests.csv (Click 'Set Folder' to reconnect)`;
+          badgeSuffix = "(Folder Reconnect Needed)";
+        } else {
+          displayPath = CSV_EXE_DIR_HINT
+            ? `Not connected yet — Recommended: ${CSV_EXE_DIR_HINT}`
+            : "Click 'Set Folder' to auto-save CSV on this PC";
+          badgeSuffix = "(Not Connected)";
+        }
+      }
+
+      const techPathEl = document.getElementById("techCsvPath");
+      const techBadgeEl = document.getElementById("techCsvStatusBadge");
+      if (techPathEl) techPathEl.textContent = displayPath;
+      if (techBadgeEl) techBadgeEl.textContent = `${savedCnt} Saved ${badgeSuffix}`.trim();
+
+      const advPathEl = document.getElementById("advCsvPath");
+      const advBadgeEl = document.getElementById("advCsvStatusBadge");
+      if (advPathEl) advPathEl.textContent = displayPath;
+      if (advBadgeEl) advBadgeEl.textContent = `${savedCnt} Saved ${badgeSuffix}`.trim();
+    }
+
+    function setCsvFolderModalStatus(msg, isError = false) {
+      const el = document.getElementById("csvFolderStatusMsg");
+      if (!el) return;
+      if (!msg) {
+        el.classList.add("hidden");
+        el.textContent = "";
+        return;
+      }
+      el.textContent = msg;
+      el.style.color = isError ? "#b91c1c" : "#047857";
+      el.classList.remove("hidden");
+    }
+
+    function closeCsvFolderModal() {
+      document.getElementById("csvFolderSetupModal")?.classList.add("hidden");
+    }
+
+    async function openCsvFolderModal(manual = false) {
+      const st = currentState;
+      if (!st) return;
+      const role = st.current_user?.role || st.role || "";
+      if (role !== "technician" && role !== "advisor") return;
+
+      const csvInfo = st.csv_info || {};
+      const isCloud = Boolean(csvInfo.cloud_mode);
+      const modal = document.getElementById("csvFolderSetupModal");
+      const localPanel = document.getElementById("csvLocalModePanel");
+      const cloudPanel = document.getElementById("csvCloudModePanel");
+      const saveLocalBtn = document.getElementById("csvSaveLocalBtn");
+      const exeHintBox = document.getElementById("csvExeHintBox");
+      const exeHintPath = document.getElementById("csvExeHintPath");
+      setCsvFolderModalStatus("");
+
+      const hintDir = isCloud ? CSV_EXE_DIR_HINT : (csvInfo.default_dir || csvInfo.dir || "");
+      if (hintDir) {
+        exeHintPath.textContent = hintDir;
+        exeHintBox.classList.remove("hidden");
+      } else {
+        exeHintBox.classList.add("hidden");
+      }
+
+      if (!isCloud) {
+        localPanel.classList.remove("hidden");
+        cloudPanel.classList.add("hidden");
+        saveLocalBtn.classList.remove("hidden");
+        const inp = document.getElementById("csvDirInput");
+        if (inp) inp.value = csvInfo.dir || csvInfo.default_dir || "";
+      } else {
+        localPanel.classList.add("hidden");
+        cloudPanel.classList.remove("hidden");
+        saveLocalBtn.classList.add("hidden");
+        const hasFsApi = typeof window.showDirectoryPicker === "function";
+        document.getElementById("csvPickerActionRow")?.classList.toggle("hidden", !hasFsApi);
+        document.getElementById("csvNoFsApiNote")?.classList.toggle("hidden", hasFsApi);
+        const savedBanner = document.getElementById("csvSavedHandleBanner");
+        if (savedBrowserCsvDirHandle && !browserCsvDirHandle && hasFsApi) {
+          document.getElementById("csvSavedHandleName").textContent = savedBrowserCsvDirHandle.name;
+          savedBanner.classList.remove("hidden");
+        } else {
+          savedBanner.classList.add("hidden");
+        }
+      }
+      modal?.classList.remove("hidden");
+    }
+
+    async function browseLocalCsvFolder() {
+      const btn = document.getElementById("csvBrowseBtn");
+      if (btn) btn.disabled = true;
+      setCsvFolderModalStatus("Opening folder dialog on this PC...", false);
+      try {
+        const res = await apiCall("/api/csv/browse", "POST", {});
+        if (res.csv_dir) {
+          document.getElementById("csvDirInput").value = res.csv_dir;
+          setCsvFolderModalStatus(`Selected: ${res.csv_dir}`, false);
+        } else {
+          setCsvFolderModalStatus("");
+        }
+      } catch (err) {
+        setCsvFolderModalStatus(err.message || "Could not open folder picker.", true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function saveLocalCsvFolder() {
+      const dirVal = (document.getElementById("csvDirInput")?.value || "").trim();
+      if (!dirVal) {
+        setCsvFolderModalStatus("Please enter or browse a folder path.", true);
+        return;
+      }
+      const btn = document.getElementById("csvSaveLocalBtn");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await apiCall("/api/csv/location", "POST", { csv_dir: dirVal });
+        renderState(res.state);
+        closeCsvFolderModal();
+        showToast(`CSV auto-save folder set to: ${res.csv_dir}`, "success");
+      } catch (err) {
+        setCsvFolderModalStatus(err.message || "Failed to save CSV folder.", true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function pickBrowserCsvFolder() {
+      if (typeof window.showDirectoryPicker !== "function") return;
+      try {
+        const handle = await window.showDirectoryPicker({ id: "airlab-csv-folder", mode: "readwrite" });
+        const perm = await handle.requestPermission({ mode: "readwrite" });
+        if (perm !== "granted") {
+          setCsvFolderModalStatus("Write permission was not granted for that folder.", true);
+          return;
+        }
+        browserCsvDirHandle = handle;
+        savedBrowserCsvDirHandle = handle;
+        await persistBrowserCsvHandle(handle);
+        const ok = await writeLiveCsvToBrowserFolder(true);
+        if (currentState) updateCsvPathDisplays(currentState);
+        closeCsvFolderModal();
+        showToast(
+          ok
+            ? `Auto-saving CSV directly to '${handle.name}\\approved_utility_requests.csv'`
+            : `Connected folder '${handle.name}' for automatic CSV saving.`,
+          "success"
+        );
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        setCsvFolderModalStatus(err?.message || "Could not select folder.", true);
+      }
+    }
+
+    async function reconnectSavedBrowserCsvFolder() {
+      if (!savedBrowserCsvDirHandle) return;
+      try {
+        const perm = await savedBrowserCsvDirHandle.requestPermission({ mode: "readwrite" });
+        if (perm !== "granted") {
+          setCsvFolderModalStatus("Permission was denied. Click 'Choose Folder on This PC' instead.", true);
+          return;
+        }
+        browserCsvDirHandle = savedBrowserCsvDirHandle;
+        await writeLiveCsvToBrowserFolder(true);
+        if (currentState) updateCsvPathDisplays(currentState);
+        closeCsvFolderModal();
+        showToast(`Reconnected CSV auto-save folder: ${browserCsvDirHandle.name}`, "success");
+      } catch (err) {
+        setCsvFolderModalStatus(err?.message || "Could not reconnect saved folder.", true);
+      }
+    }
+
+    async function maybePromptCsvFolderSetup(st) {
+      if (!st) return;
+      const role = st.current_user?.role || st.role || "";
+      if (role !== "technician" && role !== "advisor") return;
+      const csvInfo = st.csv_info || {};
+      const isCloud = Boolean(csvInfo.cloud_mode);
+
+      if (!isCloud) {
+        if (!csvInfo.configured && !csvPromptCheckedThisLogin) {
+          csvPromptCheckedThisLogin = true;
+          openCsvFolderModal(false);
+        }
+        return;
+      }
+
+      // Cloud mode: check saved FileSystemDirectoryHandle in IndexedDB
+      if (!browserCsvDirHandle) {
+        savedBrowserCsvDirHandle = await loadSavedBrowserCsvHandle();
+        if (savedBrowserCsvDirHandle) {
+          try {
+            const perm = await savedBrowserCsvDirHandle.queryPermission({ mode: "readwrite" });
+            if (perm === "granted") {
+              browserCsvDirHandle = savedBrowserCsvDirHandle;
+              await writeLiveCsvToBrowserFolder(true);
+              updateCsvPathDisplays(st);
+              return;
+            }
+          } catch (_) {}
+        }
+        if (!csvPromptCheckedThisLogin) {
+          csvPromptCheckedThisLogin = true;
+          openCsvFolderModal(false);
+        }
+      } else {
+        await writeLiveCsvToBrowserFolder(false);
+      }
     }
 
     async function downloadCsvWithAuth(endpoint, fallbackFilename) {
@@ -5495,11 +5881,10 @@
         submitBtn.disabled = false;
       }
 
-      const techCsvInfo = st.csv_info || {};
-      document.getElementById("techCsvPath").textContent = techCsvInfo.path || "-";
-      const csvBadge = document.getElementById("techCsvStatusBadge");
-      const techSavedCnt = techCsvInfo.saved_count ?? techCsvInfo.approved_rows ?? techCsvInfo.approved_count ?? 0;
-      csvBadge.textContent = `${techSavedCnt} Approved ${techCsvInfo.exists ? "(Saved on Disk)" : ""}`.trim();
+      updateCsvPathDisplays(st);
+      if (st.csv_info?.cloud_mode && browserCsvDirHandle) {
+        writeLiveCsvToBrowserFolder(false);
+      }
 
       // Registered Students Table (Admin / Lab Technician Only)
       const regStudents = Array.isArray(st.registered_students) ? st.registered_students : [];
@@ -5572,15 +5957,9 @@
       document.getElementById("advApprovedCount").textContent = st.counts.approved;
       document.getElementById("advRejectedCount").textContent = st.counts.rejected;
 
-      const advCsvInfo = st.csv_info || {};
-      const advCsvPathEl = document.getElementById("advCsvPath");
-      if (advCsvPathEl) {
-        advCsvPathEl.textContent = advCsvInfo.path || "-";
-      }
-      const advCsvBadge = document.getElementById("advCsvStatusBadge");
-      if (advCsvBadge) {
-        const advSavedCnt = advCsvInfo.saved_count ?? advCsvInfo.approved_rows ?? advCsvInfo.approved_count ?? 0;
-        advCsvBadge.textContent = `${advSavedCnt} Saved ${advCsvInfo.exists ? "(Saved on Disk)" : ""}`.trim();
+      updateCsvPathDisplays(st);
+      if (st.csv_info?.cloud_mode && browserCsvDirHandle) {
+        writeLiveCsvToBrowserFolder(false);
       }
 
       const pending = (st.utility_requests || []).filter(r => r.status === "PENDING");
