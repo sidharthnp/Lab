@@ -302,7 +302,7 @@
       height: clamp(242px, 38vh, 344px);
       border-radius: 18px;
       cursor: pointer;
-      will-change: transform;
+      will-change: transform, opacity;
       overflow: hidden;
       background: #1b1f33;
       -webkit-backface-visibility: hidden;
@@ -482,26 +482,21 @@
       max-width: 100%;
     }
 
-    .air-carousel-dots {
+    .air-carousel-index-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-    }
-
-    .air-carousel-dot {
-      width: 8px;
-      height: 8px;
-      padding: 0;
+      justify-content: center;
+      padding: 4px 10px;
       border-radius: 999px;
-      border: none;
-      background: #cbd5e1;
-      cursor: pointer;
-      transition: width 0.2s ease, background 0.2s ease;
-    }
-
-    .air-carousel-dot.active {
-      width: 20px;
-      background: var(--primary);
+      background: rgba(18, 22, 41, 0.08);
+      border: 1px solid rgba(18, 22, 41, 0.14);
+      color: var(--text);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .air-carousel-active-label {
@@ -2360,8 +2355,8 @@
           <div class="air-carousel-stage" id="airCarouselStage" aria-label="AIR Lab Featured Robots 3D Showcase"></div>
 
           <div class="air-carousel-controls">
-            <div class="air-carousel-dots" id="carouselDots"></div>
-            <span class="air-carousel-active-label" id="carouselActiveTitle">Booster K1 Humanoid Robot</span>
+            <span class="air-carousel-index-pill" id="carouselIndexPill">1 / 13</span>
+            <span class="air-carousel-active-label" id="carouselActiveTitle">Bambu Lab X1 Carbon Combo (3D Printer)</span>
             <button type="button" class="btn-primary air-carousel-ctrl-btn" id="carouselMoreBtn" aria-expanded="false" aria-controls="carouselSpecDrawer" onclick="handleCarouselMoreClick()">
               More
             </button>
@@ -5699,25 +5694,59 @@
       }
     }
 
-    // Three-Robot Continuous Y-Axis 3D Carousel on Login Screen
-    const CAROUSEL_SPACING = (2 * Math.PI) / 3;
+    // 13-Robot Constant-Velocity Smooth-Flow 3D Conveyor on Login Screen
     const CAROUSEL_FALLBACK_ROBOTS = [
       {
-        spec_id: "booster_k1",
-        display_name: "Booster K1 Humanoid Robot",
-        category: "Bipedal Humanoid Robot",
-        image_url: "/api/equipment/image/Booster%20K1.png",
+        spec_id: "bambu_x1_carbon",
+        display_name: "Bambu Lab X1 Carbon Combo (3D Printer)",
+        category: "FDM 3D Printer",
+        image_url: "/api/equipment/image/Bambulab%20X1%20Carbon.png",
         bullets: [
-          { label: "Model", value: "Booster K1" },
-          { label: "Computing Board", value: "NVIDIA Jetson Orin NX 8 GB (Education edition)" },
-          { label: "Camera", value: "Head-mounted stereo depth camera" },
-          { label: "Microphone", value: "Integrated microphone array" },
-          { label: "Speaker", value: "Integrated speaker" },
-          { label: "IMU", value: "9-axis IMU" },
-          { label: "ROS Support", value: "ROS 2" },
+          { label: "Model", value: "Bambu Lab X1 Carbon" },
+          { label: "Printing Technology", value: "FDM" },
+          { label: "Material", value: "PLA, PETG, TPU, ABS, ASA, PVA, PET, PA, PC, Carbon-fibre and Glass-fibre reinforced filaments" },
+          { label: "AMS", value: "Automatic Material System (4-spool)" },
+          { label: "Build Volume", value: "256 × 256 × 256 mm" },
+          { label: "Nozzle", value: "0.4 mm hardened steel" },
+          { label: "Maximum Nozzle Temperature", value: "300°C" },
+          { label: "Display", value: "5-inch touchscreen" },
+          { label: "Camera", value: "1080p chamber camera" },
+          { label: "LiDAR", value: "Bambu Micro LiDAR for print inspection" },
+        ],
+      },
+      {
+        spec_id: "agilex_scout_mini_piper",
+        display_name: "AgileX Scout Mini + PiPER Robotic Arm",
+        category: "Mobile Manipulation System",
+        image_url: "/api/equipment/image/Scout%20Mini%20with%20Piper%20Arm.png",
+        bullets: [
+          { label: "Model", value: "AgileX Scout Mini with PiPER" },
+          { label: "Computing Board", value: "NVIDIA Jetson Orin Nano (up to 67 TOPS)" },
+          { label: "Camera", value: "Intel RealSense RGB-D cameras ×2, mounted on the robotic arm" },
+          { label: "LiDAR", value: "EAI-G4, 2D LiDAR" },
+          { label: "Robotic Arm", value: "PiPER, 6 DOF" },
+          { label: "Payload", value: "1.5 kg" },
+          { label: "ROS Support", value: "ROS 2 Humble" },
           { label: "Programming", value: "Python and C++" },
-          { label: "Communication", value: "Gigabit Ethernet, Wi-Fi 6, Bluetooth 5.2" },
-          { label: "Degrees of Freedom", value: "22" },
+          { label: "Communication", value: "CAN, Ethernet" },
+        ],
+      },
+      {
+        spec_id: "agilex_ranger_mini",
+        display_name: "AgileX Ranger Mini 3.0 (R&D Pro Kit)",
+        category: "Omnidirectional Mobile Robot / UGV",
+        image_url: "/api/equipment/image/Ranger%20Mini.png",
+        bullets: [
+          { label: "Model", value: "Ranger Mini 3.0" },
+          { label: "Computing Board", value: "Intel-based onboard computer" },
+          { label: "Camera", value: "Intel RealSense RGB-D camera" },
+          { label: "LiDAR", value: "RS-Helios-16P, 3D LiDAR, 0–150 m" },
+          { label: "ROS Support", value: "ROS 2 Humble" },
+          { label: "Programming", value: "Python and C++" },
+          { label: "Communication", value: "CAN Bus" },
+          { label: "Payload", value: "100 kg" },
+          { label: "Maximum Speed", value: "1.5 m/s" },
+          { label: "Operating Time", value: "Up to 8 hours" },
         ],
       },
       {
@@ -5739,68 +5768,213 @@
         ],
       },
       {
-        spec_id: "agilex_scout_mini_piper",
-        display_name: "AgileX Scout Mini + PiPER Robotic Arm",
-        category: "Mobile Manipulation System",
-        image_url: "/api/equipment/image/Scout%20Mini%20with%20Piper%20Arm.png",
+        spec_id: "unitree_go2_w",
+        display_name: "Unitree Go2 EDU-Wheeled U3",
+        category: "Wheeled Quadruped Robot",
+        image_url: "/api/equipment/image/Unitree%20Go2_Wheeled.jpg",
         bullets: [
-          { label: "Model", value: "AgileX Scout Mini with PiPER" },
-          { label: "Computing Board", value: "NVIDIA Jetson Orin Nano (up to 67 TOPS)" },
-          { label: "Camera", value: "Intel RealSense RGB-D cameras ×2, mounted on the robotic arm" },
-          { label: "LiDAR", value: "EAI-G4, 2D LiDAR" },
-          { label: "Robotic Arm", value: "PiPER, 6 DOF" },
-          { label: "Payload", value: "1.5 kg" },
+          { label: "Model", value: "Unitree Go2 EDU-Wheeled U3" },
+          { label: "Computing Board", value: "Unitree onboard computing and control board" },
+          { label: "Camera", value: "Intel RealSense D435i RGB-D" },
+          { label: "LiDAR", value: "Unitree Mid-360, 3D LiDAR" },
+          { label: "ROS Support", value: "ROS 1 and ROS 2" },
+          { label: "Programming", value: "Python and C++" },
+          { label: "Communication", value: "4G, Wi-Fi 6, Bluetooth 5.2" },
+          { label: "Battery", value: "15,000 mAh" },
+          { label: "Sensors", value: "Built-in foot force sensors and IMU" },
+          { label: "Audio", value: "Microphone and speaker" },
+          { label: "Drive", value: "Four-wheel configuration" },
+        ],
+      },
+      {
+        spec_id: "agilex_limo_pro",
+        display_name: "AgileX LIMO PRO V2",
+        category: "Autonomous Mobile Robot",
+        image_url: "/api/equipment/image/Limo%20O2.avif",
+        bullets: [
+          { label: "Model", value: "AgileX LIMO PRO V2" },
+          { label: "Computing Board", value: "NVIDIA Jetson Orin Nano" },
+          { label: "Camera", value: "AgileX DaBai RGB-D depth camera" },
+          { label: "LiDAR", value: "EAI T-mini Pro, 2D LiDAR, 0–12 m" },
           { label: "ROS Support", value: "ROS 2 Humble" },
           { label: "Programming", value: "Python and C++" },
-          { label: "Communication", value: "CAN, Ethernet" },
+          { label: "Communication", value: "CAN, USB, Wi-Fi" },
+          { label: "Payload", value: "4 kg" },
+          { label: "Maximum Speed", value: "1.0 m/s" },
+          { label: "Mobility", value: "Mecanum, tracked and Ackermann configurations" },
+        ],
+      },
+      {
+        spec_id: "crobot",
+        display_name: "CROBOT Mobile Robot",
+        category: "Autonomous Mobile Robot",
+        image_url: "/api/equipment/image/Crobot.png",
+        bullets: [
+          { label: "Model", value: "CROBOT Mobile Robot" },
+          { label: "Computing Board", value: "NVIDIA Jetson Xavier NX" },
+          { label: "Camera", value: "Intel RealSense RGB-D camera" },
+          { label: "LiDAR", value: "RPLIDAR, 2D LiDAR" },
+          { label: "IMU", value: "Integrated IMU" },
+          { label: "Drive", value: "Two DC motors" },
+          { label: "Odometry", value: "Wheel odometry support" },
+          { label: "ROS Support", value: "ROS 2 Foxy" },
+          { label: "Programming", value: "Python and C++" },
+        ],
+      },
+      {
+        spec_id: "booster_k1",
+        display_name: "Booster K1 Humanoid Robot",
+        category: "Bipedal Humanoid Robot",
+        image_url: "/api/equipment/image/Booster%20K1.png",
+        bullets: [
+          { label: "Model", value: "Booster K1" },
+          { label: "Computing Board", value: "NVIDIA Jetson Orin NX 8 GB (Education edition)" },
+          { label: "Camera", value: "Head-mounted stereo depth camera" },
+          { label: "Microphone", value: "Integrated microphone array" },
+          { label: "Speaker", value: "Integrated speaker" },
+          { label: "IMU", value: "9-axis IMU" },
+          { label: "ROS Support", value: "ROS 2" },
+          { label: "Programming", value: "Python and C++" },
+          { label: "Communication", value: "Gigabit Ethernet, Wi-Fi 6, Bluetooth 5.2" },
+          { label: "Degrees of Freedom", value: "22" },
+        ],
+      },
+      {
+        spec_id: "waveshare_ugv_rover",
+        display_name: "Waveshare UGV Rover (Raspberry Pi 5)",
+        category: "Six-Wheel, Four-Wheel-Drive Mobile Robot",
+        image_url: "/api/equipment/image/Waveshare_UGV_Pi4.jpg",
+        bullets: [
+          { label: "Model", value: "Waveshare UGV Rover, SKU 28848" },
+          { label: "Computing Board", value: "Raspberry Pi 5" },
+          { label: "Secondary Controller", value: "ESP32" },
+          { label: "Camera", value: "5 MP RGB camera, 160° wide-angle" },
+          { label: "Depth Camera", value: "OAK-D Lite" },
+          { label: "LiDAR", value: "D500, 360° 2D LiDAR" },
+          { label: "IMU", value: "9-axis attitude sensor" },
+          { label: "ROS Support", value: "ROS 2 Humble" },
+          { label: "Programming", value: "Python and C++" },
+          { label: "Drive", value: "Six-wheel, 4WD" },
+          { label: "Additional Features", value: "Pan-tilt system, independent suspension and encoder motors" },
+        ],
+      },
+      {
+        spec_id: "doosan_a0509s",
+        display_name: "Doosan A0509S Robotic Arm",
+        category: "Six-Axis Collaborative Manipulator",
+        image_url: "/api/equipment/image/Doosan%20Robotic%20Arm_A0509s.png",
+        bullets: [
+          { label: "Model", value: "Doosan A0509S" },
+          { label: "Controller", value: "Integrated Doosan robot controller" },
+          { label: "Degrees of Freedom", value: "6 DOF" },
+          { label: "Payload", value: "5 kg" },
+          { label: "Reach", value: "903 mm" },
+          { label: "Gripper", value: "Two-finger gripper" },
+          { label: "Camera", value: "External vision camera support" },
+          { label: "ROS Support", value: "ROS 2 Humble" },
+          { label: "Programming", value: "Python and C++" },
+          { label: "Communication", value: "Ethernet TCP/IP, RS-485" },
+        ],
+      },
+      {
+        spec_id: "ufactory_lite_6",
+        display_name: "UFACTORY Lite 6 Robotic Arm",
+        category: "Six-Axis Desktop Robotic Arm",
+        image_url: "/api/equipment/image/Ufactory%20Lite%206.png",
+        bullets: [
+          { label: "Model", value: "UFACTORY Lite 6" },
+          { label: "Controller", value: "Integrated UFACTORY controller" },
+          { label: "Programming Interface", value: "Python-based SDK" },
+          { label: "Degrees of Freedom", value: "6 DOF" },
+          { label: "Payload", value: "0.5 kg" },
+          { label: "Reach", value: "440 mm" },
+          { label: "Camera", value: "External camera support" },
+          { label: "ROS Support", value: "ROS 2" },
+          { label: "Communication", value: "Ethernet TCP/IP, RS-485" },
+        ],
+      },
+      {
+        spec_id: "dobot_magician",
+        display_name: "DOBOT Magician Robotic Arm",
+        category: "Desktop 4-Axis Robotic Manipulator",
+        image_url: "/api/equipment/image/Dobot%20Magician.jpg",
+        bullets: [
+          { label: "Model", value: "DOBOT Magician" },
+          { label: "Controller", value: "Integrated DOBOT controller" },
+          { label: "Degrees of Freedom", value: "4 DOF" },
+          { label: "Gripper", value: "Suction-cup-based gripper" },
+          { label: "Camera", value: "Vision camera support" },
+          { label: "Additional Equipment", value: "Conveyor belt integration" },
+          { label: "Programming", value: "Python and C++" },
+          { label: "Communication", value: "USB, UART" },
+          { label: "ROS Support", value: "Compatible ROS drivers" },
+        ],
+      },
+      {
+        spec_id: "hiwonder_jetauto",
+        display_name: "JetAuto Mobile Robot",
+        category: "Mecanum-Wheel Omnidirectional Mobile Robot",
+        image_url: "/api/equipment/image/Jet%20Auto%20Car%20Robot.jpg",
+        bullets: [
+          { label: "Model", value: "Hiwonder JetAuto" },
+          { label: "Computing Board", value: "NVIDIA Jetson Nano" },
+          { label: "Camera", value: "RGB-D depth camera" },
+          { label: "LiDAR", value: "2D LiDAR (RPLIDAR A1 / EAI G4)" },
+          { label: "IMU", value: "Integrated IMU" },
+          { label: "Communication", value: "USB, Serial, Wi-Fi" },
+          { label: "ROS Support", value: "ROS" },
+          { label: "Drive", value: "Mecanum-wheel omnidirectional platform" },
         ],
       },
     ];
 
-    const CAROUSEL_HOLD_SEC = 2.40;
-    const CAROUSEL_SWAP_SEC = 0.68;
-    const CAROUSEL_CYCLE_SEC = CAROUSEL_HOLD_SEC + CAROUSEL_SWAP_SEC;
+    const CAROUSEL_SPEED_CARDS_PER_SEC = 0.28;
 
     const carouselState = {
       robots: CAROUSEL_FALLBACK_ROBOTS.map(r => ({ ...r, bullets: [...r.bullets] })),
-      theta: 0,
-      cycleElapsed: 0,
+      pos: 0,
       isPaused: false,
       activeIndex: 0,
       expandedIndex: -1,
       stageWidth: 720,
       rafId: null,
       lastTs: 0,
-      tween: { active: false, from: 0, to: 0, startTs: 0, durationMs: 400 },
+      tween: { active: false, from: 0, to: 0, startTs: 0, durationMs: 380 },
       cardEls: [],
       heroLayerEls: [],
       footerHeroEls: [],
       cardMoreBtns: [],
-      dotEls: [],
+      cardVisibleFlags: [],
       initialized: false,
     };
 
-    function wrapPi(angle) {
-      let a = (angle + Math.PI) % (2 * Math.PI);
-      if (a < 0) a += 2 * Math.PI;
-      return a - Math.PI;
+    function wrapPos(p, n) {
+      return ((p % n) + n) % n;
     }
 
-    function wrap2Pi(angle) {
-      let a = angle % (2 * Math.PI);
-      if (a < 0) a += 2 * Math.PI;
-      return a;
+    function shortestCyclicOffset(fromPos, idx, n) {
+      return ((idx - fromPos + n / 2) % n + n) % n - n / 2;
+    }
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
     }
 
     function syncCarouselDotsAndLabels() {
       const section = document.getElementById("airCarouselSection");
       const activeEl = document.getElementById("carouselActiveTitle");
+      const pillEl = document.getElementById("carouselIndexPill");
       const pauseBtn = document.getElementById("carouselTogglePauseBtn");
       const moreBtn = document.getElementById("carouselMoreBtn");
+      const n = carouselState.robots.length;
       const robot = carouselState.robots[carouselState.activeIndex];
       if (section) {
         section.dataset.activeIndex = String(carouselState.activeIndex);
         section.dataset.paused = carouselState.isPaused ? "true" : "false";
+      }
+      if (pillEl) {
+        pillEl.textContent = `${carouselState.activeIndex + 1} / ${n}`;
       }
       if (activeEl && robot) {
         activeEl.textContent = robot.display_name;
@@ -5808,9 +5982,6 @@
       if (pauseBtn) {
         pauseBtn.textContent = carouselState.isPaused ? "Resume Rotation" : "Pause";
       }
-      carouselState.dotEls.forEach((dot, i) => {
-        if (dot) dot.classList.toggle("active", i === carouselState.activeIndex);
-      });
       carouselState.cardEls.forEach((card, i) => {
         if (card) card.dataset.centered = i === carouselState.activeIndex ? "true" : "false";
       });
@@ -5861,31 +6032,48 @@
 
     function applyCarouselTransforms() {
       const n = carouselState.robots.length;
-      const radiusX = Math.min(255, Math.max(96, carouselState.stageWidth * 0.29));
-      const depthZ = 75;
+      if (!n) return;
+      const pos = wrapPos(carouselState.pos, n);
+      const slotGap = Math.min(220, Math.max(96, carouselState.stageWidth * 0.27));
       let bestIdx = 0;
-      let bestCos = -2;
+      let bestAbsD = Infinity;
 
       for (let i = 0; i < n; i++) {
-        const alpha = wrapPi(carouselState.theta - i * CAROUSEL_SPACING);
-        const cosA = Math.cos(alpha);
-        const sinA = Math.sin(alpha);
-        if (cosA > bestCos) {
-          bestCos = cosA;
+        const d = shortestCyclicOffset(pos, i, n);
+        const absD = Math.abs(d);
+        if (absD < bestAbsD) {
+          bestAbsD = absD;
           bestIdx = i;
         }
-        const t = (cosA + 1) * 0.5;
-        const x = sinA * radiusX;
-        const y = (1 - cosA) * 8;
-        const z = (cosA - 1) * depthZ;
-        const scale = 0.64 + 0.36 * t;
-        const rotY = -30 * sinA;
-        const h = Math.max(0, Math.min(1, (cosA - 0.76) / 0.18));
-        const heroMix = h * h * (3 - 2 * h);
-        const zIdx = Math.round(t * 100);
 
         const cardEl = carouselState.cardEls[i];
+        if (absD > 1.85) {
+          if (cardEl && carouselState.cardVisibleFlags[i] !== false) {
+            cardEl.style.visibility = "hidden";
+            cardEl.style.pointerEvents = "none";
+            cardEl.style.opacity = "0";
+            carouselState.cardVisibleFlags[i] = false;
+          }
+          continue;
+        }
+
+        const x = d * slotGap;
+        const centerW = Math.exp(-(d * d) * 1.45);
+        const scale = 0.64 + 0.36 * centerW;
+        const rotY = -26 * Math.tanh(d * 1.35);
+        const z = -110 * (1 - centerW);
+        const y = 10 * (1 - centerW);
+        const visAlpha = smoothstep(1.85, 1.15, absD);
+        const zIdx = Math.round(100 - absD * 20);
+        const heroMix = smoothstep(0.58, 0.16, absD);
+
         if (cardEl) {
+          if (carouselState.cardVisibleFlags[i] !== true) {
+            cardEl.style.visibility = "visible";
+            cardEl.style.pointerEvents = "auto";
+            carouselState.cardVisibleFlags[i] = true;
+          }
+          cardEl.style.opacity = visAlpha.toFixed(3);
           cardEl.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}px), calc(-50% + ${y.toFixed(2)}px), ${z.toFixed(2)}px) rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
           cardEl.style.zIndex = String(zIdx);
         }
@@ -5908,13 +6096,15 @@
       }
     }
 
-    function tweenCarouselToIndex(idx, durationMs = 400) {
-      const targetBase = idx * CAROUSEL_SPACING;
-      const delta = wrapPi(targetBase - carouselState.theta);
+    function tweenCarouselToIndex(idx, durationMs = 380) {
+      const n = carouselState.robots.length;
+      if (!n) return;
+      const fromPos = wrapPos(carouselState.pos, n);
+      const delta = shortestCyclicOffset(fromPos, idx, n);
       carouselState.tween = {
         active: true,
-        from: carouselState.theta,
-        to: carouselState.theta + delta,
+        from: fromPos,
+        to: fromPos + delta,
         startTs: performance.now(),
         durationMs,
       };
@@ -5924,7 +6114,7 @@
     function selectCarouselRobot(idx) {
       if (idx < 0 || idx >= carouselState.robots.length) return;
       carouselState.isPaused = true;
-      tweenCarouselToIndex(idx, 400);
+      tweenCarouselToIndex(idx, 380);
       if (carouselState.expandedIndex >= 0) {
         carouselState.expandedIndex = idx;
         renderCarouselDrawer();
@@ -5940,7 +6130,7 @@
         return;
       }
       carouselState.isPaused = true;
-      tweenCarouselToIndex(targetIdx, 400);
+      tweenCarouselToIndex(targetIdx, 380);
       carouselState.expandedIndex = targetIdx;
       renderCarouselDrawer();
     }
@@ -5949,7 +6139,6 @@
       if (carouselState.isPaused) {
         carouselState.isPaused = false;
         carouselState.tween.active = false;
-        carouselState.cycleElapsed = carouselState.activeIndex * CAROUSEL_CYCLE_SEC;
         if (carouselState.expandedIndex >= 0) {
           carouselState.expandedIndex = -1;
           renderCarouselDrawer();
@@ -5972,33 +6161,24 @@
       }
       const dt = carouselState.lastTs ? Math.min(0.05, Math.max(0, (now - carouselState.lastTs) / 1000)) : 0;
       carouselState.lastTs = now;
+      const n = carouselState.robots.length;
 
       let needsNextFrame = false;
       if (carouselState.tween.active) {
         const progress = Math.min(1, (now - carouselState.tween.startTs) / carouselState.tween.durationMs);
         const eased = 1 - Math.pow(1 - progress, 3);
-        carouselState.theta = carouselState.tween.from + (carouselState.tween.to - carouselState.tween.from) * eased;
+        carouselState.pos = wrapPos(
+          carouselState.tween.from + (carouselState.tween.to - carouselState.tween.from) * eased,
+          n
+        );
         if (progress >= 1) {
           carouselState.tween.active = false;
-          carouselState.theta = wrap2Pi(carouselState.tween.to);
+          carouselState.pos = wrapPos(carouselState.tween.to, n);
         } else {
           needsNextFrame = true;
         }
-      } else if (!carouselState.isPaused) {
-        carouselState.cycleElapsed = (carouselState.cycleElapsed + dt) % (CAROUSEL_CYCLE_SEC * carouselState.robots.length);
-        const slotIdx = Math.floor(carouselState.cycleElapsed / CAROUSEL_CYCLE_SEC);
-        const inCycle = carouselState.cycleElapsed - slotIdx * CAROUSEL_CYCLE_SEC;
-        if (inCycle < CAROUSEL_HOLD_SEC) {
-          const u = inCycle / CAROUSEL_HOLD_SEC;
-          const swivel = Math.sin(u * Math.PI * 2) * 0.05;
-          carouselState.theta = wrap2Pi(slotIdx * CAROUSEL_SPACING + swivel);
-        } else {
-          const v = Math.min(1, (inCycle - CAROUSEL_HOLD_SEC) / CAROUSEL_SWAP_SEC);
-          const easedSwap = v < 0.5
-            ? 16 * v * v * v * v * v
-            : 1 - Math.pow(-2 * v + 2, 5) / 2;
-          carouselState.theta = wrap2Pi((slotIdx + easedSwap) * CAROUSEL_SPACING);
-        }
+      } else if (!carouselState.isPaused && n > 0) {
+        carouselState.pos = wrapPos(carouselState.pos + CAROUSEL_SPEED_CARDS_PER_SEC * dt, n);
         needsNextFrame = true;
       }
 
@@ -6035,6 +6215,9 @@
             if (match) {
               if (match.display_name) item.display_name = match.display_name;
               if (match.category) item.category = match.category;
+              if (match.image_filename) {
+                item.image_url = `/api/equipment/image/${encodeURIComponent(match.image_filename)}`;
+              }
               if (match.spec && Array.isArray(match.spec.bullets) && match.spec.bullets.length > 0) {
                 item.bullets = match.spec.bullets;
               }
@@ -6045,6 +6228,13 @@
             if (!card || !r) return;
             card.querySelectorAll(".air-robo-name").forEach(el => { el.textContent = r.display_name; });
             card.querySelectorAll(".air-robo-cat").forEach(el => { el.textContent = r.category; });
+            const imgEl = card.querySelector(".air-robo-img-wrap img");
+            if (imgEl) {
+              imgEl.alt = r.display_name;
+              if (imgEl.getAttribute("src") !== r.image_url) {
+                imgEl.setAttribute("src", r.image_url);
+              }
+            }
           });
           syncCarouselDotsAndLabels();
           if (carouselState.expandedIndex >= 0) {
@@ -6056,7 +6246,6 @@
 
     function initLoginCarousel() {
       const stage = document.getElementById("airCarouselStage");
-      const dotsEl = document.getElementById("carouselDots");
       if (!stage || carouselState.initialized) return;
 
       stage.innerHTML = carouselState.robots.map((robot, i) => `
@@ -6092,17 +6281,11 @@
         </div>
       `).join("");
 
-      if (dotsEl) {
-        dotsEl.innerHTML = carouselState.robots.map((robot, i) => `
-          <button type="button" class="air-carousel-dot ${i === 0 ? "active" : ""}" aria-label="Center ${esc(robot.display_name)}" onclick="selectCarouselRobot(${i})"></button>
-        `).join("");
-        carouselState.dotEls = Array.from(dotsEl.querySelectorAll(".air-carousel-dot"));
-      }
-
       carouselState.cardEls = Array.from(stage.querySelectorAll(".air-robo-card"));
       carouselState.heroLayerEls = carouselState.cardEls.map(c => c.querySelector(".air-robo-layer-hero"));
       carouselState.footerHeroEls = carouselState.cardEls.map(c => c.querySelector(".air-robo-footer-hero"));
       carouselState.cardMoreBtns = carouselState.cardEls.map(c => c.querySelector(".air-robo-card-more"));
+      carouselState.cardVisibleFlags = carouselState.cardEls.map(() => null);
       carouselState.stageWidth = stage.clientWidth || 720;
 
       if (typeof ResizeObserver !== "undefined") {
