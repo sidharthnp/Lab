@@ -273,6 +273,76 @@
       opacity: 0.96;
     }
 
+    /* AIR Lab Vision Banner (Login & All Post-Login Dashboards) */
+    .air-login-vision {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      width: 100%;
+      max-width: 780px;
+      padding: 9px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(158, 11, 59, 0.22);
+      border-left: 4px solid #9e0b3b;
+      box-shadow: 0 8px 22px rgba(122, 3, 44, 0.10);
+      margin-top: 2px;
+    }
+
+    .air-vision-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ab063e 0%, #7a032c 100%);
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-top: 1px;
+    }
+
+    .air-login-vision-text {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.42;
+      color: #0b132b;
+      font-weight: 700;
+    }
+
+    .air-app-vision {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: linear-gradient(90deg, #fff5f8 0%, #ffffff 55%, #fff5f8 100%);
+      border: 1px solid #eedbe2;
+      border-left: 4px solid var(--primary);
+      border-radius: 12px;
+      padding: 10px 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 14px rgba(158, 11, 59, 0.06);
+    }
+
+    .air-app-vision-text {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #1e293b;
+      font-weight: 600;
+    }
+
+    @media (max-width: 720px) {
+      .air-app-vision {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+      }
+    }
+
     /* Three-Robot Continuous 3D Carousel */
     .air-carousel-section {
       flex: 1;
@@ -2349,6 +2419,11 @@
             </div>
           </div>
         </div>
+
+        <div class="air-login-vision" role="note" aria-label="AIR Lab Vision">
+          <span class="air-vision-badge">Vision</span>
+          <p class="air-login-vision-text"><strong>&ldquo;To advance Physical AI research by developing intelligent robotic systems capable of perceiving, learning, reasoning, and acting autonomously in dynamic real-world environments.&rdquo;</strong></p>
+        </div>
         </div>
 
         <div class="air-carousel-section" id="airCarouselSection" data-active-index="0" data-paused="false">
@@ -2543,6 +2618,12 @@
 
   <!-- MAIN DASHBOARD VIEW -->
   <div id="appView" class="app-container hidden">
+
+    <!-- AIR LAB VISION BANNER (ALL POST-LOGIN ROLES: STUDENT, ADVISOR, ADMIN) -->
+    <div class="air-app-vision" role="note" aria-label="AIR Lab Vision">
+      <span class="air-vision-badge">Vision</span>
+      <p class="air-app-vision-text">&ldquo;To advance Physical AI research by developing intelligent robotic systems capable of perceiving, learning, reasoning, and acting autonomously in dynamic real-world environments.&rdquo;</p>
+    </div>
 
     <!-- TOP BAR -->
     <header class="topbar">
