@@ -39,8 +39,9 @@ import urllib.request
 import uuid
 import webbrowser
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -168,8 +169,105 @@ def resolve_paths(custom_data_dir: str | None = None) -> tuple[Path, Path, Path]
     return exe_dir, asset_dir, data_dir
 
 
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+_NET_TIME_LOCK = threading.Lock()
+_NET_TIME_STATE: dict[str, Any] = {
+    "utc_epoch": None,
+    "mono": None,
+    "last_attempt": 0.0,
+    "inflight": False,
+}
+_REQ_TZ_LOCAL = threading.local()
+_TIME_SYNC_URLS: tuple[str, ...] = (
+    "https://www.google.com/generate_204",
+    "https://cloudflare.com/cdn-cgi/trace",
+    "https://www.microsoft.com/",
+)
+
+
+def _fetch_internet_utc_epoch() -> float | None:
+    for url in _TIME_SYNC_URLS:
+        try:
+            req = urllib.request.Request(
+                url,
+                method="HEAD",
+                headers={"User-Agent": "AIRLabDashboard/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=1.5) as resp:
+                date_hdr = resp.headers.get("Date")
+                if not date_hdr:
+                    continue
+                parsed_dt = parsedate_to_datetime(date_hdr)
+                if parsed_dt.tzinfo is None:
+                    parsed_dt = parsed_dt.replace(tzinfo=timezone.utc)
+                return parsed_dt.astimezone(timezone.utc).timestamp()
+        except Exception:
+            continue
+    return None
+
+
+def schedule_internet_time_sync(force: bool = False) -> None:
+    now_mono = time.monotonic()
+    with _NET_TIME_LOCK:
+        if _NET_TIME_STATE["inflight"]:
+            return
+        has_sync = _NET_TIME_STATE["utc_epoch"] is not None
+        min_gap = 300.0 if has_sync else 30.0
+        if not force and _NET_TIME_STATE["last_attempt"] > 0.0 and (now_mono - _NET_TIME_STATE["last_attempt"]) < min_gap:
+            return
+        _NET_TIME_STATE["inflight"] = True
+        _NET_TIME_STATE["last_attempt"] = now_mono
+
+    def _worker() -> None:
+        epoch = _fetch_internet_utc_epoch()
+        with _NET_TIME_LOCK:
+            if epoch is not None:
+                _NET_TIME_STATE["utc_epoch"] = epoch
+                _NET_TIME_STATE["mono"] = time.monotonic()
+            _NET_TIME_STATE["inflight"] = False
+
+    threading.Thread(target=_worker, name="internet-time-sync", daemon=True).start()
+
+
+def _parse_tz_offset_min(raw_val: Any) -> int | None:
+    if raw_val is None:
+        return None
+    text = str(raw_val).strip()
+    if not text:
+        return None
+    try:
+        offset_min = int(float(text))
+    except (TypeError, ValueError):
+        return None
+    if -840 <= offset_min <= 840:
+        return offset_min
+    return None
+
+
+def now_dt(tz_offset_min: int | None = None) -> datetime:
+    if tz_offset_min is None:
+        tz_offset_min = getattr(_REQ_TZ_LOCAL, "offset_min", None)
+    schedule_internet_time_sync(force=False)
+    with _NET_TIME_LOCK:
+        synced_epoch = _NET_TIME_STATE["utc_epoch"]
+        synced_mono = _NET_TIME_STATE["mono"]
+
+    if tz_offset_min is not None:
+        target_tz: timezone | None = timezone(timedelta(minutes=-tz_offset_min))
+    elif synced_epoch is not None or os.getenv("RENDER") or os.getenv("PORT"):
+        target_tz = IST_TZ
+    else:
+        return datetime.now().astimezone()
+
+    if synced_epoch is not None and synced_mono is not None:
+        utc_epoch = float(synced_epoch) + (time.monotonic() - float(synced_mono))
+    else:
+        utc_epoch = time.time()
+    return datetime.fromtimestamp(utc_epoch, tz=target_tz)
+
+
 def now_str() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return now_dt().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _hash_password(password: str, salt_hex: str | None = None) -> tuple[str, str]:
@@ -884,6 +982,7 @@ class LabDashboardNode:
         self.tunnel.set_on_url_change(lambda: self._publish_connect_key_record(force=True))
 
         self._init_db()
+        schedule_internet_time_sync(force=True)
         saved_sub = self._get_or_create_setting("static_tunnel_subdomain", lambda: DEFAULT_STATIC_SUBDOMAIN)
         self.tunnel.set_static_subdomain(saved_sub)
         self.instance_id = self._get_or_create_setting("instance_id", lambda: uuid.uuid4().hex[:12])
@@ -3169,9 +3268,9 @@ class LabDashboardNode:
         if start_time and start_time not in START_TIME_OPTIONS:
             raise ValueError(f"Invalid Start Time '{start_time}'. Choose an hourly start time from 1 AM to 8 PM.")
 
-        request_code = f"REQ-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2).upper()}"
+        request_code = f"REQ-{now_dt().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2).upper()}"
         created_at = now_str()
-        slot_date = datetime.now().strftime("%Y-%m-%d")
+        slot_date = now_dt().strftime("%Y-%m-%d")
         initial_status = "PENDING_TECH" if is_student else "PENDING"
         record = {
             "request_code": request_code,
@@ -3194,7 +3293,7 @@ class LabDashboardNode:
             "status": initial_status,
             "advisor_station": "",
             "advisor_note": "",
-            "decided_at": "",
+            "decided_at": "" if is_student else created_at,
             "filament_type": "",
             "filament_weight": "",
             "estimated_print_time": "",
@@ -3233,7 +3332,7 @@ class LabDashboardNode:
             )
 
             if should_book_equipment:
-                booking_id = f"BK-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2).upper()}"
+                booking_id = f"BK-{now_dt().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2).upper()}"
                 conn.execute(
                     """
                     INSERT INTO equipment_bookings (
@@ -3337,6 +3436,7 @@ class LabDashboardNode:
                     )
 
             # First-level approval: promote PENDING_TECH -> PENDING so it forwards to Lab in Charge
+            tech_approved_at = now_str()
             conn.execute(
                 """
                 UPDATE utility_requests
@@ -3345,10 +3445,11 @@ class LabDashboardNode:
                     filament_type = ?,
                     filament_weight = ?,
                     estimated_print_time = ?,
+                    decided_at = ?,
                     synced_to_peer = 0
                 WHERE request_code = ?
                 """,
-                (tech_note_input, fil_type, fil_weight, est_time, code_clean),
+                (tech_note_input, fil_type, fil_weight, est_time, tech_approved_at, code_clean),
             )
             updated = dict(
                 conn.execute("SELECT * FROM utility_requests WHERE request_code = ?", (code_clean,)).fetchone()
@@ -3912,12 +4013,15 @@ class LabDashboardNode:
         active_role = session_user["role"] if session_user else self.role
 
         # Strictly scoped student view: only their own requests + equipment catalog + live booking status
+        cur_dt = now_dt()
         if active_role == "student" and session_user:
             my_requests = self.list_requests(submitted_by=session_user["username"])
             return {
                 "app_title": APP_TITLE,
                 "version": APP_VERSION,
                 "cloud_mode": self.cloud_mode,
+                "server_time": cur_dt.strftime("%Y-%m-%d %H:%M:%S"),
+                "server_epoch_ms": int(cur_dt.timestamp() * 1000),
                 "station_name": self.station_name,
                 "role": "student",
                 "current_user": session_user,
@@ -3947,6 +4051,8 @@ class LabDashboardNode:
             "app_title": APP_TITLE,
             "version": APP_VERSION,
             "cloud_mode": self.cloud_mode,
+            "server_time": cur_dt.strftime("%Y-%m-%d %H:%M:%S"),
+            "server_epoch_ms": int(cur_dt.timestamp() * 1000),
             "instance_id": self.instance_id,
             "connect_key": self.connect_key,
             "connect_key_formatted": format_connect_key(self.connect_key),
@@ -4190,8 +4296,23 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                 return False
             return True
 
+        def _bind_request_timezone(self, parsed_url: urllib.parse.SplitResult) -> None:
+            tz_val = self.headers.get("X-Timezone-Offset")
+            if not tz_val:
+                qs = urllib.parse.parse_qs(parsed_url.query)
+                if "tz_offset" in qs and qs["tz_offset"]:
+                    tz_val = qs["tz_offset"][0]
+            _REQ_TZ_LOCAL.offset_min = _parse_tz_offset_min(tz_val)
+
         def do_GET(self) -> None:
             parsed = urllib.parse.urlsplit(self.path)
+            self._bind_request_timezone(parsed)
+            try:
+                self._handle_get(parsed)
+            finally:
+                _REQ_TZ_LOCAL.offset_min = None
+
+        def _handle_get(self, parsed: urllib.parse.SplitResult) -> None:
             path = parsed.path
 
             if path in ("/", "/index.html", "/register"):
@@ -4280,21 +4401,21 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
             if path == "/api/csv/export":
                 if not self._require_staff_auth(parsed):
                     return
-                filename = f"approved_utility_requests_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+                filename = f"approved_utility_requests_{now_dt().strftime('%Y%m%d_%H%M%S')}.csv"
                 self._send_csv_response(node.export_csv_bytes(), filename=filename)
                 return
 
             if path == "/api/students/export":
                 if not self._require_staff_auth(parsed):
                     return
-                filename = f"registered_students_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+                filename = f"registered_students_{now_dt().strftime('%Y%m%d_%H%M%S')}.csv"
                 self._send_csv_response(node.export_students_csv_bytes(), filename=filename)
                 return
 
             if path == "/api/requests/export":
                 if not self._require_staff_auth(parsed):
                     return
-                filename = f"all_utility_applications_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+                filename = f"all_utility_applications_{now_dt().strftime('%Y%m%d_%H%M%S')}.csv"
                 self._send_csv_response(node.export_all_requests_csv_bytes(), filename=filename)
                 return
 
@@ -4302,6 +4423,13 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
 
         def do_POST(self) -> None:
             parsed = urllib.parse.urlsplit(self.path)
+            self._bind_request_timezone(parsed)
+            try:
+                self._handle_post(parsed)
+            finally:
+                _REQ_TZ_LOCAL.offset_min = None
+
+        def _handle_post(self, parsed: urllib.parse.SplitResult) -> None:
             path = parsed.path
 
             try:

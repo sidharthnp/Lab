@@ -3410,7 +3410,10 @@
     }
 
     async function apiCall(path, method = "GET", body = null) {
-      const headers = { "Accept": "application/json" };
+      const headers = {
+        "Accept": "application/json",
+        "X-Timezone-Offset": String(new Date().getTimezoneOffset()),
+      };
       if (authToken) headers["X-Auth-Token"] = authToken;
       if (body !== null) headers["Content-Type"] = "application/json";
 
@@ -4777,7 +4780,8 @@
 
     function exportCsv() {
       if (!authToken) return;
-      window.location.href = `/api/csv/export?token=${encodeURIComponent(authToken)}`;
+      const tz = encodeURIComponent(String(new Date().getTimezoneOffset()));
+      window.location.href = `/api/csv/export?token=${encodeURIComponent(authToken)}&tz_offset=${tz}`;
     }
 
     // ============================================================
@@ -4863,7 +4867,11 @@
         }
         const resp = await fetch("/api/csv/export", {
           method: "GET",
-          headers: { "Authorization": `Bearer ${authToken}`, "X-Auth-Token": authToken },
+          headers: {
+            "Authorization": `Bearer ${authToken}`,
+            "X-Auth-Token": authToken,
+            "X-Timezone-Offset": String(new Date().getTimezoneOffset()),
+          },
         });
         if (!resp.ok) return false;
         const blob = await resp.blob();
@@ -5109,6 +5117,7 @@
           headers: {
             "Authorization": `Bearer ${authToken}`,
             "X-Auth-Token": authToken,
+            "X-Timezone-Offset": String(new Date().getTimezoneOffset()),
           },
         });
         if (resp.status === 401) {
@@ -5159,16 +5168,23 @@
       return `<span class="badge badge-pending">PENDING ADVISOR</span>`;
     }
 
+    let serverClockOffsetMs = 0;
+
+    function getAccurateClientDate() {
+      return new Date(Date.now() + serverClockOffsetMs);
+    }
+
     function getTimeGreeting() {
-      const hr = new Date().getHours();
+      const hr = getAccurateClientDate().getHours();
       if (hr < 12) return "Good morning";
       if (hr < 17) return "Good afternoon";
       return "Good evening";
     }
 
     function formatWelcomeDateTime() {
+      const d = getAccurateClientDate();
       try {
-        return new Date().toLocaleString("en-IN", {
+        return d.toLocaleString("en-IN", {
           weekday: "long",
           day: "numeric",
           month: "short",
@@ -5177,7 +5193,7 @@
           minute: "2-digit",
         });
       } catch (_) {
-        return new Date().toLocaleString();
+        return d.toLocaleString();
       }
     }
 
@@ -5220,6 +5236,10 @@
     // Render UI from state
     function renderState(st) {
       currentState = st;
+      if (st && typeof st.server_epoch_ms === "number" && Number.isFinite(st.server_epoch_ms)) {
+        const delta = st.server_epoch_ms - Date.now();
+        serverClockOffsetMs = Math.abs(delta) > 60000 ? delta : 0;
+      }
       const isStudent = st.role === "student";
       updateWelcomeBanner(st);
       updateDesktopAlertsButton(st);
