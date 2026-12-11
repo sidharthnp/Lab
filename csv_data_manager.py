@@ -199,6 +199,7 @@ class CsvDataManager:
         case_insensitive: bool = False,
         preserve_non_empty_cols: tuple[str, ...] = (),
         allow_empty_write: bool = False,
+        exclude_keys: set[str] | None = None,
     ) -> list[dict[str, str]]:
         """Merge incoming records into existing CSV without ever wiping historical data."""
         with self.lock:
@@ -209,18 +210,24 @@ class CsvDataManager:
                 case_insensitive=case_insensitive,
             )
 
-            if not incoming_rows and existing and not allow_empty_write:
+            if not incoming_rows and existing and not allow_empty_write and not exclude_keys:
                 return existing
+
+            excluded_norm = {self._normalize_key(k, case_insensitive) for k in (exclude_keys or set()) if str(k).strip()}
 
             merged_map: dict[str, dict[str, str]] = {}
             order: list[str] = []
+            changed = False
             for row in existing:
                 k = self._normalize_key(row.get(key_column, ""), case_insensitive)
-                if k:
-                    merged_map[k] = dict(row)
-                    order.append(k)
+                if not k:
+                    continue
+                if k in excluded_norm:
+                    changed = True
+                    continue
+                merged_map[k] = dict(row)
+                order.append(k)
 
-            changed = False
             for raw in incoming_rows:
                 cleaned = {col: str(raw.get(col, "") or "") for col in expected_columns}
                 k = self._normalize_key(cleaned.get(key_column, ""), case_insensitive)
@@ -270,7 +277,11 @@ class CsvDataManager:
             case_insensitive=True,
         )
 
-    def merge_approved_requests(self, rows: list[dict[str, Any]]) -> list[dict[str, str]]:
+    def merge_approved_requests(
+        self,
+        rows: list[dict[str, Any]],
+        exclude_keys: set[str] | None = None,
+    ) -> list[dict[str, str]]:
         return self.merge_and_write_records(
             self.approved_csv_path,
             expected_columns=APPROVED_CSV_COLUMNS,
@@ -279,6 +290,7 @@ class CsvDataManager:
             case_insensitive=False,
             preserve_non_empty_cols=("created_at", "person_name", "roll_number", "mobile_number"),
             allow_empty_write=False,
+            exclude_keys=exclude_keys,
         )
 
     def merge_registered_students(self, rows: list[dict[str, Any]]) -> list[dict[str, str]]:

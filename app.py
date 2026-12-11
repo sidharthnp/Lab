@@ -3942,7 +3942,12 @@ class LabDashboardNode:
 
     def write_approved_csv(self) -> Path:
         rows = self._approved_request_dicts()
-        merged_rows = self.csv_manager.merge_approved_requests(rows)
+        with self._db() as conn:
+            rej_rows = conn.execute(
+                "SELECT request_code FROM utility_requests WHERE status = 'REJECTED'"
+            ).fetchall()
+        rejected_codes = {str(r["request_code"] or "").strip() for r in rej_rows if str(r["request_code"] or "").strip()}
+        merged_rows = self.csv_manager.merge_approved_requests(rows, exclude_keys=rejected_codes)
         csv_bytes = self.csv_manager.serialize_records(CSV_COLUMNS, merged_rows)
         with self.csv_lock:
             if self.csv_path.resolve() != self.csv_manager.approved_csv_path.resolve():
