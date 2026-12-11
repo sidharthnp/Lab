@@ -3,7 +3,7 @@ services:
     name: amrita-lab-utility
     runtime: python
     plan: free
-    buildCommand: ""
+    buildCommand: pip install -r requirements.txt
     startCommand: python app.py --cloud --host 0.0.0.0 --port $PORT --equipment-dir ./Equipments --data-dir ./data
     healthCheckPath: /healthz
     envVars:

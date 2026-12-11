@@ -4469,6 +4469,15 @@
       }
       try {
         const res = await apiCall("/api/requests/clear", "POST", {});
+        if (browserCsvDirHandle) {
+          try {
+            const perm = await browserCsvDirHandle.queryPermission({ mode: "readwrite" });
+            if (perm === "granted") {
+              await browserCsvDirHandle.removeEntry("approved_utility_requests.csv").catch(() => {});
+            }
+          } catch (_) {}
+        }
+        lastSyncedCsvSig = "";
         renderState(res.state);
         showToast("Cleared all requests and local approved CSV.", "success");
       } catch (err) {
@@ -4851,7 +4860,111 @@
       if (!st) return "";
       const reqs = Array.isArray(st.utility_requests) ? st.utility_requests : [];
       const saved = reqs.filter(r => r.status === "APPROVED" || r.status === "PENDING");
-      return saved.map(r => `${r.request_code}|${r.status}|${r.decided_at || ""}|${r.technician_note || ""}|${r.advisor_note || ""}`).join(";;");
+      const reqSig = saved.map(r => `${r.request_code}|${r.status}|${r.decided_at || ""}|${r.technician_note || ""}|${r.advisor_note || ""}`).join(";;");
+      const studs = Array.isArray(st.registered_students) ? st.registered_students : [];
+      const stuSig = studs.map(s => `${s.username || ""}|${s.roll_number || ""}|${s.created_at || ""}|${s.account_status || ""}`).join(";;");
+      return `${reqSig}##${stuSig}`;
+    }
+
+    function parseCsvRows(csvText) {
+      const clean = String(csvText || "").replace(/^\uFEFF/, "");
+      if (!clean.trim()) return { headers: [], rows: [] };
+      const records = [];
+      let row = [];
+      let field = "";
+      let inQuotes = false;
+      for (let i = 0; i < clean.length; i++) {
+        const ch = clean[i];
+        if (inQuotes) {
+          if (ch === '"') {
+            if (clean[i + 1] === '"') {
+              field += '"';
+              i++;
+            } else {
+              inQuotes = false;
+            }
+          } else {
+            field += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ",") {
+          row.push(field);
+          field = "";
+        } else if (ch === "\r" || ch === "\n") {
+          if (ch === "\r" && clean[i + 1] === "\n") i++;
+          row.push(field);
+          if (row.some(c => c !== "")) records.push(row);
+          row = [];
+          field = "";
+        } else {
+          field += ch;
+        }
+      }
+      row.push(field);
+      if (row.some(c => c !== "")) records.push(row);
+      if (records.length === 0) return { headers: [], rows: [] };
+      const headers = records[0].map(h => h.trim());
+      const rows = records.slice(1).map(cols => {
+        const obj = {};
+        headers.forEach((h, idx) => {
+          obj[h] = cols[idx] !== undefined ? cols[idx] : "";
+        });
+        return obj;
+      });
+      return { headers, rows };
+    }
+
+    function serializeCsvRows(headers, rows) {
+      const escCell = (val) => {
+        const s = String(val ?? "");
+        return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const lines = [headers.map(escCell).join(",")];
+      for (const r of rows) {
+        lines.push(headers.map(h => escCell(r[h] ?? "")).join(","));
+      }
+      return "\uFEFF" + lines.join("\r\n") + "\r\n";
+    }
+
+    async function mergeAndWriteCsvFile(dirHandle, filename, serverCsvText, keyColumn, caseInsensitiveKey = false) {
+      const serverParsed = parseCsvRows(serverCsvText);
+      if (!serverParsed.headers.length) return false;
+
+      let existingParsed = { headers: [], rows: [] };
+      try {
+        const existingHandle = await dirHandle.getFileHandle(filename, { create: false });
+        const existingFile = await existingHandle.getFile();
+        existingParsed = parseCsvRows(await existingFile.text());
+      } catch (_) {}
+
+      // Never wipe an existing populated CSV if server restarted empty
+      if (serverParsed.rows.length === 0 && existingParsed.rows.length > 0) {
+        return true;
+      }
+
+      const normKey = (rowObj) => {
+        const raw = String(rowObj[keyColumn] || "").trim();
+        return caseInsensitiveKey ? raw.toLowerCase() : raw;
+      };
+
+      const mergedMap = new Map();
+      for (const r of existingParsed.rows) {
+        const k = normKey(r);
+        if (k) mergedMap.set(k, r);
+      }
+      for (const r of serverParsed.rows) {
+        const k = normKey(r);
+        if (k) mergedMap.set(k, r);
+      }
+
+      const finalRows = mergedMap.size > 0 ? Array.from(mergedMap.values()) : serverParsed.rows;
+      const finalCsv = serializeCsvRows(serverParsed.headers, finalRows);
+      const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(new Blob([finalCsv], { type: "text/csv;charset=utf-8;" }));
+      await writable.close();
+      return true;
     }
 
     async function writeLiveCsvToBrowserFolder(force = false) {
@@ -4865,20 +4978,36 @@
         if (perm !== "granted") {
           return false;
         }
-        const resp = await fetch("/api/csv/export", {
-          method: "GET",
-          headers: {
-            "Authorization": `Bearer ${authToken}`,
-            "X-Auth-Token": authToken,
-            "X-Timezone-Offset": String(new Date().getTimezoneOffset()),
-          },
-        });
+        const headers = {
+          "Authorization": `Bearer ${authToken}`,
+          "X-Auth-Token": authToken,
+          "X-Timezone-Offset": String(new Date().getTimezoneOffset()),
+        };
+        const resp = await fetch("/api/csv/export", { method: "GET", headers });
         if (!resp.ok) return false;
-        const blob = await resp.blob();
-        const fileHandle = await browserCsvDirHandle.getFileHandle("approved_utility_requests.csv", { create: true });
-        const writable = await fileHandle.createWritable();
-        await writable.write(blob);
-        await writable.close();
+        const serverCsvText = await resp.text();
+        await mergeAndWriteCsvFile(
+          browserCsvDirHandle,
+          "approved_utility_requests.csv",
+          serverCsvText,
+          "request_code",
+          false
+        );
+
+        try {
+          const stuResp = await fetch("/api/students/export", { method: "GET", headers });
+          if (stuResp.ok) {
+            const stuCsvText = await stuResp.text();
+            await mergeAndWriteCsvFile(
+              browserCsvDirHandle,
+              "registered_students.csv",
+              stuCsvText,
+              "Amrita Email",
+              true
+            );
+          }
+        } catch (_) {}
+
         lastSyncedCsvSig = sig;
         if (currentState) updateCsvPathDisplays(currentState);
         return true;

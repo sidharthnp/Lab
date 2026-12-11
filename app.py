@@ -31,6 +31,7 @@ import ssl
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -46,6 +47,11 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Iterator
+
+try:
+    import pg8000.dbapi as pg8000_dbapi
+except Exception:
+    pg8000_dbapi = None
 
 APP_TITLE = "Lab Utility Permission Dashboard"
 APP_VERSION = "1.0.0"
@@ -939,6 +945,148 @@ class PublicTunnelManager:
         return self.status()
 
 
+class _CloudPostgresStore:
+    """Persists full SQLite database snapshots in PostgreSQL when DATABASE_URL is set."""
+
+    def __init__(self, database_url: str) -> None:
+        self.database_url = database_url.strip()
+        self.lock = threading.Lock()
+        self._table_ready = False
+
+    def _connect(self):
+        if pg8000_dbapi is None or not self.database_url:
+            return None
+        parsed = urllib.parse.urlsplit(self.database_url)
+        user = urllib.parse.unquote(parsed.username or "")
+        password = urllib.parse.unquote(parsed.password or "")
+        host = parsed.hostname or "localhost"
+        port = int(parsed.port or 5432)
+        database = (parsed.path or "/").lstrip("/") or "postgres"
+        qs = urllib.parse.parse_qs(parsed.query)
+        ssl_mode = (qs.get("sslmode", [""])[0] or "").lower()
+        need_ssl = ssl_mode in ("require", "verify-ca", "verify-full") or host.endswith(".render.com")
+        ssl_ctx = ssl.create_default_context() if need_ssl else None
+        try:
+            return pg8000_dbapi.connect(
+                user=user,
+                password=password,
+                host=host,
+                port=port,
+                database=database,
+                ssl_context=ssl_ctx,
+                timeout=12,
+            )
+        except Exception:
+            if ssl_ctx is None:
+                return pg8000_dbapi.connect(
+                    user=user,
+                    password=password,
+                    host=host,
+                    port=port,
+                    database=database,
+                    ssl_context=ssl.create_default_context(),
+                    timeout=12,
+                )
+            raise
+
+    def _ensure_table(self, conn: Any) -> None:
+        if self._table_ready:
+            return
+        cur = conn.cursor()
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS airlab_db_snapshots (
+                id INTEGER PRIMARY KEY,
+                db_bytes BYTEA NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.commit()
+        self._table_ready = True
+
+    def restore_to(self, db_path: Path) -> bool:
+        if pg8000_dbapi is None or not self.database_url:
+            return False
+        with self.lock:
+            conn = None
+            try:
+                conn = self._connect()
+                if conn is None:
+                    return False
+                self._ensure_table(conn)
+                cur = conn.cursor()
+                cur.execute("SELECT db_bytes FROM airlab_db_snapshots WHERE id = 1")
+                row = cur.fetchone()
+                if not row or not row[0]:
+                    return False
+                raw_bytes = bytes(row[0])
+                if len(raw_bytes) < 100:
+                    return False
+                db_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp_path = db_path.with_suffix(".pgrestore.tmp")
+                tmp_path.write_bytes(raw_bytes)
+                tmp_path.replace(db_path)
+                return True
+            except Exception:
+                return False
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+    def save_from(self, db_path: Path) -> bool:
+        if pg8000_dbapi is None or not self.database_url or not db_path.exists():
+            return False
+        with self.lock:
+            tmp_file = None
+            pg_conn = None
+            try:
+                with tempfile.NamedTemporaryFile(prefix="airlab_pg_bak_", suffix=".db", delete=False) as tf:
+                    tmp_file = Path(tf.name)
+                src_conn = sqlite3.connect(str(db_path), timeout=30.0)
+                dst_conn = sqlite3.connect(str(tmp_file), timeout=30.0)
+                try:
+                    src_conn.backup(dst_conn)
+                    dst_conn.commit()
+                finally:
+                    dst_conn.close()
+                    src_conn.close()
+
+                raw_bytes = tmp_file.read_bytes()
+                pg_conn = self._connect()
+                if pg_conn is None:
+                    return False
+                self._ensure_table(pg_conn)
+                cur = pg_conn.cursor()
+                cur.execute(
+                    """
+                    INSERT INTO airlab_db_snapshots (id, db_bytes, updated_at)
+                    VALUES (1, %s, %s)
+                    ON CONFLICT (id) DO UPDATE
+                    SET db_bytes = EXCLUDED.db_bytes, updated_at = EXCLUDED.updated_at
+                    """,
+                    (raw_bytes, now_str()),
+                )
+                pg_conn.commit()
+                return True
+            except Exception:
+                return False
+            finally:
+                if pg_conn is not None:
+                    try:
+                        pg_conn.close()
+                    except Exception:
+                        pass
+                if tmp_file is not None:
+                    try:
+                        tmp_file.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+
+
 class LabDashboardNode:
     """Core state, SQLite storage, CSV engine, and Wi-Fi peer manager."""
 
@@ -980,6 +1128,18 @@ class LabDashboardNode:
         self.connected_peer: dict[str, Any] | None = None
         self.tunnel = PublicTunnelManager()
         self.tunnel.set_on_url_change(lambda: self._publish_connect_key_record(force=True))
+
+        db_url = (os.getenv("DATABASE_URL") or "").strip()
+        self._pg_store: _CloudPostgresStore | None = (
+            _CloudPostgresStore(db_url) if (db_url and pg8000_dbapi is not None) else None
+        )
+        self._pg_restoring = False
+        if self._pg_store is not None:
+            self._pg_restoring = True
+            try:
+                self._pg_store.restore_to(self.db_path)
+            finally:
+                self._pg_restoring = False
 
         self._init_db()
         schedule_internet_time_sync(force=True)
@@ -1047,14 +1207,18 @@ class LabDashboardNode:
     def _db(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(str(self.db_path), timeout=30.0)
         conn.row_factory = sqlite3.Row
+        changed = False
         try:
             yield conn
+            changed = conn.total_changes > 0
             conn.commit()
         except Exception:
             conn.rollback()
             raise
         finally:
             conn.close()
+        if changed and self._pg_store is not None and not self._pg_restoring:
+            self._pg_store.save_from(self.db_path)
 
     def _init_db(self) -> None:
         with self._db() as conn:
@@ -3742,6 +3906,18 @@ class LabDashboardNode:
     def write_approved_csv(self) -> Path:
         csv_bytes = self.build_approved_csv_bytes()
         with self.csv_lock:
+            # Never clobber an existing non-empty local CSV with an empty header-only file
+            if self.csv_path.exists():
+                new_lines = [ln for ln in csv_bytes.decode("utf-8-sig", errors="replace").splitlines() if ln.strip()]
+                if len(new_lines) <= 1:
+                    try:
+                        existing_lines = [
+                            ln for ln in self.csv_path.read_text(encoding="utf-8-sig", errors="replace").splitlines() if ln.strip()
+                        ]
+                        if len(existing_lines) > 1:
+                            return self.csv_path
+                    except OSError:
+                        pass
             self.csv_path.parent.mkdir(parents=True, exist_ok=True)
             tmp_path = self.csv_path.with_suffix(".csv.tmp")
             tmp_path.write_bytes(csv_bytes)
