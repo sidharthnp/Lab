@@ -1122,6 +1122,7 @@ class LabDashboardNode:
         self.data_dir = data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.boot_id = uuid.uuid4().hex[:12]
+        self._last_cloud_ack_at: str = ""
         self.db_path = self.data_dir / "lab_dashboard.db"
         self.csv_path = Path(csv_path) if csv_path is not None else (self.data_dir / "approved_utility_requests.csv")
         self.default_csv_dir = self.csv_path.parent
@@ -4152,6 +4153,7 @@ class LabDashboardNode:
                         (e,),
                     )
                     stu_count += int(cur.rowcount or 0)
+        self._last_cloud_ack_at = now_str()
         return {"acked_requests": req_count, "acked_students": stu_count}
 
     def push_recovery_from_csv_payload(self, students: list[dict[str, Any]], requests: list[dict[str, Any]]) -> dict[str, int]:
@@ -4177,6 +4179,9 @@ class LabDashboardNode:
             agent_st["student_count"] = max(int(total_stu), int(agent_st.get("student_count", 0)))
             agent_st["total_requests"] = max(int(total_req), int(agent_st.get("approved_count", 0)))
             agent_st["durable_queue_configured"] = bool(self._pg_store is not None)
+            if self._last_cloud_ack_at:
+                agent_st["connected"] = True
+                agent_st["last_sync_at"] = self._last_cloud_ack_at
         else:
             agent_st["total_requests"] = max(int(total_req), int(agent_st.get("approved_count", 0)))
             agent_st["durable_queue_configured"] = True

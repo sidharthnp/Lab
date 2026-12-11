@@ -4992,6 +4992,7 @@
     }
 
     let cloudRecoveryAttempted = false;
+    let lastBrowserCsvSyncAt = "";
 
     async function writeLiveCsvToBrowserFolder(force = false) {
       if (!authToken || !browserCsvDirHandle || csvSyncInFlight) return false;
@@ -5020,11 +5021,13 @@
           false
         );
 
-        let stuMerge = { missingOnServer: [] };
+        let stuMerge = { missingOnServer: [], writtenKeys: [] };
+        let stuParsedRows = [];
         try {
           const stuResp = await fetch("/api/students/export", { method: "GET", headers });
           if (stuResp.ok) {
             const stuCsvText = await stuResp.text();
+            stuParsedRows = parseCsvRows(stuCsvText).rows;
             stuMerge = await mergeAndWriteCsvFile(
               browserCsvDirHandle,
               "registered_students.csv",
@@ -5033,6 +5036,18 @@
               true
             );
           }
+        } catch (_) {}
+
+        // Acknowledge local CSV write to server so Pending count drops to 0 and status turns Active
+        try {
+          const reqParsedRows = parseCsvRows(serverCsvText).rows;
+          const ackReqCodes = reqParsedRows.map(r => String(r["request_code"] || "").trim()).filter(Boolean);
+          const ackStuEmails = stuParsedRows.map(s => String(s["Amrita Email"] || "").trim().toLowerCase()).filter(Boolean);
+          await apiCall("/api/sync/ack", "POST", {
+            request_codes: ackReqCodes,
+            student_emails: ackStuEmails,
+          });
+          lastBrowserCsvSyncAt = getAccurateClientDate().toISOString().replace("T", " ").slice(0, 19);
         } catch (_) {}
 
         // If local CSV holds historical records missing on server (e.g. Render restart), recover them automatically
@@ -5111,17 +5126,21 @@
       const warnEl = document.getElementById("syncQueueWarning");
       const autoBtn = document.getElementById("syncAutostartBtn");
 
+      const browserFolderConnected = Boolean(browserCsvDirHandle);
       if (primEl) primEl.textContent = ss.primary_storage || "Local CSV";
       if (hostBadge) {
         const isPrimary = (ss.host_mode || "primary") === "primary";
-        const isOnline = Boolean(ss.connected) || !Boolean(st?.cloud_mode);
+        const isOnline = Boolean(ss.connected) || !Boolean(st?.cloud_mode) || browserFolderConnected;
         hostBadge.textContent = isPrimary
-          ? (isOnline ? "Primary Host • Active" : "Primary Host • Offline")
+          ? (isOnline ? "Primary Host • Active" : "Primary Host • Connect Folder")
           : "Secondary / Read-Only";
         hostBadge.className = `badge ${isPrimary && isOnline ? "badge-connected" : "badge-pending"}`;
       }
-      if (lastSyncEl) lastSyncEl.textContent = ss.last_sync_at || (st?.cloud_mode ? "Browser Auto-Sync" : "Local Instant");
-      if (pfEl) pfEl.textContent = `${ss.pending_count ?? 0} / ${ss.failed_count ?? 0}`;
+      if (lastSyncEl) lastSyncEl.textContent = ss.last_sync_at || lastBrowserCsvSyncAt || (browserFolderConnected ? "Browser Auto-Sync Active" : (st?.cloud_mode ? "Waiting for Folder / Sync" : "Local Instant"));
+      if (pfEl) {
+        const pendingVal = browserFolderConnected && lastBrowserCsvSyncAt ? 0 : (ss.pending_count ?? 0);
+        pfEl.textContent = `${pendingVal} / ${ss.failed_count ?? 0}`;
+      }
       if (totalsEl) totalsEl.textContent = `${ss.student_count ?? 0} / ${ss.total_requests ?? 0}`;
       if (lastBakEl) lastBakEl.textContent = ss.last_backup_at || "Auto-backup ready";
       if (autoBtn) {
@@ -5129,8 +5148,8 @@
         autoBtn.textContent = `Auto-Start: ${ss.autostart_enabled ? "On" : "Off"}`;
       }
       if (warnEl) {
-        if (st?.cloud_mode && ss.durable_queue_configured === false) {
-          warnEl.textContent = "Cloud temporary storage active: keep the Primary Windows PC connected (or Set Folder in browser) so local CSVs capture every submission.";
+        if (st?.cloud_mode && ss.durable_queue_configured === false && !browserFolderConnected && !ss.connected) {
+          warnEl.textContent = "Click 'Set Folder' above to connect your PC folder so local CSVs automatically capture every registration and approval.";
           warnEl.classList.remove("hidden");
         } else {
           warnEl.classList.add("hidden");
