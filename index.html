@@ -3238,6 +3238,24 @@
           </div>
         </div>
 
+        <div id="techStorageSyncPanel" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <div style="font-weight:700;color:var(--primary-deep);">Primary Storage: <span id="syncPrimaryStorageVal">Local CSV</span> • <span id="syncHostStatusBadge" class="badge badge-connected">Primary Host</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn-outline btn-sm" id="syncBackupNowBtn" onclick="triggerManualBackup()">Backup Now</button>
+              <button type="button" class="btn-outline btn-sm" id="syncRestoreBackupBtn" onclick="openRestoreBackupPrompt()">Restore Backup</button>
+              <button type="button" class="btn-outline btn-sm hidden" id="syncAutostartBtn" onclick="toggleWindowsAutostart()">Auto-Start: Off</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px 12px;color:#334155;">
+            <div><span style="color:var(--muted);">Last Sync:</span> <strong id="syncLastSyncAt">—</strong></div>
+            <div><span style="color:var(--muted);">Pending / Failed:</span> <strong id="syncPendingFailed">0 / 0</strong></div>
+            <div><span style="color:var(--muted);">Students / Requests:</span> <strong id="syncTotalsCount">0 / 0</strong></div>
+            <div><span style="color:var(--muted);">Last Backup:</span> <strong id="syncLastBackupAt">—</strong></div>
+          </div>
+          <div id="syncQueueWarning" class="hidden" style="margin-top:6px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 8px;font-size:11.5px;"></div>
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead>
@@ -4940,13 +4958,19 @@
 
       // Never wipe an existing populated CSV if server restarted empty
       if (serverParsed.rows.length === 0 && existingParsed.rows.length > 0) {
-        return true;
+        return { keptExisting: true, missingOnServer: existingParsed.rows };
       }
 
       const normKey = (rowObj) => {
         const raw = String(rowObj[keyColumn] || "").trim();
         return caseInsensitiveKey ? raw.toLowerCase() : raw;
       };
+
+      const serverKeys = new Set(serverParsed.rows.map(normKey).filter(Boolean));
+      const missingOnServer = existingParsed.rows.filter(r => {
+        const k = normKey(r);
+        return k && !serverKeys.has(k);
+      });
 
       const mergedMap = new Map();
       for (const r of existingParsed.rows) {
@@ -4964,8 +4988,10 @@
       const writable = await fileHandle.createWritable();
       await writable.write(new Blob([finalCsv], { type: "text/csv;charset=utf-8;" }));
       await writable.close();
-      return true;
+      return { keptExisting: false, missingOnServer };
     }
+
+    let cloudRecoveryAttempted = false;
 
     async function writeLiveCsvToBrowserFolder(force = false) {
       if (!authToken || !browserCsvDirHandle || csvSyncInFlight) return false;
@@ -4986,7 +5012,7 @@
         const resp = await fetch("/api/csv/export", { method: "GET", headers });
         if (!resp.ok) return false;
         const serverCsvText = await resp.text();
-        await mergeAndWriteCsvFile(
+        const reqMerge = await mergeAndWriteCsvFile(
           browserCsvDirHandle,
           "approved_utility_requests.csv",
           serverCsvText,
@@ -4994,11 +5020,12 @@
           false
         );
 
+        let stuMerge = { missingOnServer: [] };
         try {
           const stuResp = await fetch("/api/students/export", { method: "GET", headers });
           if (stuResp.ok) {
             const stuCsvText = await stuResp.text();
-            await mergeAndWriteCsvFile(
+            stuMerge = await mergeAndWriteCsvFile(
               browserCsvDirHandle,
               "registered_students.csv",
               stuCsvText,
@@ -5007,6 +5034,26 @@
             );
           }
         } catch (_) {}
+
+        // If local CSV holds historical records missing on server (e.g. Render restart), recover them automatically
+        const missingReqs = (reqMerge && reqMerge.missingOnServer) || [];
+        const missingStus = (stuMerge && stuMerge.missingOnServer) || [];
+        if (!cloudRecoveryAttempted && (missingReqs.length > 0 || missingStus.length > 0)) {
+          cloudRecoveryAttempted = true;
+          try {
+            const recRes = await apiCall("/api/sync/push-recovery", "POST", {
+              requests: missingReqs,
+              students: missingStus,
+            });
+            if (recRes && (recRes.recovered_requests > 0 || recRes.recovered_students > 0)) {
+              const refreshed = await apiCall("/api/state", "GET");
+              if (refreshed && refreshed.state) {
+                currentState = refreshed.state;
+                renderState(refreshed.state);
+              }
+            }
+          } catch (_) {}
+        }
 
         lastSyncedCsvSig = sig;
         if (currentState) updateCsvPathDisplays(currentState);
@@ -5049,6 +5096,90 @@
       const advBadgeEl = document.getElementById("advCsvStatusBadge");
       if (advPathEl) advPathEl.textContent = displayPath;
       if (advBadgeEl) advBadgeEl.textContent = `${savedCnt} Saved ${badgeSuffix}`.trim();
+
+      updateStorageSyncDisplay(st);
+    }
+
+    function updateStorageSyncDisplay(st) {
+      const ss = (st && st.storage_sync) || {};
+      const primEl = document.getElementById("syncPrimaryStorageVal");
+      const hostBadge = document.getElementById("syncHostStatusBadge");
+      const lastSyncEl = document.getElementById("syncLastSyncAt");
+      const pfEl = document.getElementById("syncPendingFailed");
+      const totalsEl = document.getElementById("syncTotalsCount");
+      const lastBakEl = document.getElementById("syncLastBackupAt");
+      const warnEl = document.getElementById("syncQueueWarning");
+      const autoBtn = document.getElementById("syncAutostartBtn");
+
+      if (primEl) primEl.textContent = ss.primary_storage || "Local CSV";
+      if (hostBadge) {
+        const isPrimary = (ss.host_mode || "primary") === "primary";
+        const isOnline = Boolean(ss.connected) || !Boolean(st?.cloud_mode);
+        hostBadge.textContent = isPrimary
+          ? (isOnline ? "Primary Host • Active" : "Primary Host • Offline")
+          : "Secondary / Read-Only";
+        hostBadge.className = `badge ${isPrimary && isOnline ? "badge-connected" : "badge-pending"}`;
+      }
+      if (lastSyncEl) lastSyncEl.textContent = ss.last_sync_at || (st?.cloud_mode ? "Browser Auto-Sync" : "Local Instant");
+      if (pfEl) pfEl.textContent = `${ss.pending_count ?? 0} / ${ss.failed_count ?? 0}`;
+      if (totalsEl) totalsEl.textContent = `${ss.student_count ?? 0} / ${ss.total_requests ?? 0}`;
+      if (lastBakEl) lastBakEl.textContent = ss.last_backup_at || "Auto-backup ready";
+      if (autoBtn) {
+        autoBtn.classList.toggle("hidden", Boolean(st?.cloud_mode));
+        autoBtn.textContent = `Auto-Start: ${ss.autostart_enabled ? "On" : "Off"}`;
+      }
+      if (warnEl) {
+        if (st?.cloud_mode && ss.durable_queue_configured === false) {
+          warnEl.textContent = "Cloud temporary storage active: keep the Primary Windows PC connected (or Set Folder in browser) so local CSVs capture every submission.";
+          warnEl.classList.remove("hidden");
+        } else {
+          warnEl.classList.add("hidden");
+        }
+      }
+    }
+
+    async function triggerManualBackup() {
+      const btn = document.getElementById("syncBackupNowBtn");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await apiCall("/api/backups/create", "POST", {});
+        renderState(res.state);
+        showToast(`Backup created: ${res.backup?.backup_id || "OK"}`, "success");
+      } catch (err) {
+        showToast(err.message || "Backup failed.", "error");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function openRestoreBackupPrompt() {
+      try {
+        const res = await apiCall("/api/backups", "GET");
+        const backups = Array.isArray(res.backups) ? res.backups : [];
+        if (backups.length === 0) {
+          showToast("No backups available yet. Click 'Backup Now' first.", "info");
+          return;
+        }
+        const latest = backups[0];
+        const msg = `Restore backup '${latest.backup_id}' (${latest.created_at}, ${latest.approved_count} requests, ${latest.student_count} students)?\nExisting CSV records will be preserved via merge.`;
+        if (!confirm(msg)) return;
+        const rRes = await apiCall("/api/backups/restore", "POST", { backup_id: latest.backup_id, confirm: true });
+        renderState(rRes.state);
+        showToast(`Restored backup ${latest.backup_id}.`, "success");
+      } catch (err) {
+        showToast(err.message || "Restore failed.", "error");
+      }
+    }
+
+    async function toggleWindowsAutostart() {
+      const currentlyOn = Boolean(currentState?.storage_sync?.autostart_enabled);
+      try {
+        const res = await apiCall("/api/sync/autostart", "POST", { enabled: !currentlyOn });
+        renderState(res.state);
+        showToast(`Windows Auto-Start ${res.autostart_enabled ? "enabled" : "disabled"}.`, "success");
+      } catch (err) {
+        showToast(err.message || "Could not update Windows Auto-Start.", "error");
+      }
     }
 
     function setCsvFolderModalStatus(msg, isError = false) {

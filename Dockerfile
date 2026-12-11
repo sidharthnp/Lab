@@ -1,9 +1,7 @@
 FROM python:3.13-slim
 
 WORKDIR /app
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py index.html ./
+COPY app.py csv_data_manager.py local_sync_agent.py migrate_pg_to_csv.py index.html equipment_specs.json ./
 COPY Equipments ./Equipments
 
 ENV LAB_DASH_CLOUD=1

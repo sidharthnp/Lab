@@ -48,6 +48,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Iterator
 
+from csv_data_manager import (
+    APPROVED_CSV_COLUMNS,
+    STUDENT_CSV_COLUMNS,
+    CsvDataManager,
+    default_permanent_base_dir,
+)
+from local_sync_agent import (
+    LocalCsvSyncAgent,
+    is_windows_autostart_enabled,
+    set_windows_autostart,
+)
+
 try:
     import pg8000.dbapi as pg8000_dbapi
 except Exception:
@@ -159,7 +171,7 @@ def _is_3d_printer_utility(name: str) -> bool:
     return "bambu" in lower or "3d printer" in lower or "3d_printer" in lower
 
 
-def resolve_paths(custom_data_dir: str | None = None) -> tuple[Path, Path, Path]:
+def resolve_paths(custom_data_dir: str | None = None, cloud_mode: bool = False) -> tuple[Path, Path, Path]:
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
         asset_dir = Path(getattr(sys, "_MEIPASS", exe_dir)).resolve()
@@ -167,11 +179,14 @@ def resolve_paths(custom_data_dir: str | None = None) -> tuple[Path, Path, Path]
         exe_dir = Path(__file__).resolve().parent
         asset_dir = exe_dir
 
-    data_dir = (
-        Path(custom_data_dir).resolve()
-        if custom_data_dir
-        else Path(os.getenv("LAB_DASH_DATA_DIR", str(exe_dir / "data"))).resolve()
-    )
+    if custom_data_dir:
+        data_dir = Path(custom_data_dir).resolve()
+    elif os.getenv("LAB_DASH_DATA_DIR"):
+        data_dir = Path(os.environ["LAB_DASH_DATA_DIR"]).resolve()
+    elif cloud_mode:
+        data_dir = (exe_dir / "data").resolve()
+    else:
+        data_dir = (default_permanent_base_dir() / "Data").resolve()
     return exe_dir, asset_dir, data_dir
 
 
@@ -1106,9 +1121,16 @@ class LabDashboardNode:
         self.asset_dir = asset_dir
         self.data_dir = data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.boot_id = uuid.uuid4().hex[:12]
         self.db_path = self.data_dir / "lab_dashboard.db"
         self.csv_path = Path(csv_path) if csv_path is not None else (self.data_dir / "approved_utility_requests.csv")
         self.default_csv_dir = self.csv_path.parent
+        backup_dir = (
+            (self.data_dir.parent / "Backups")
+            if self.data_dir.name.lower() == "data"
+            else (self.data_dir / "Backups")
+        )
+        self.csv_manager = CsvDataManager(data_dir=self.csv_path.parent, backup_dir=backup_dir)
         self.index_html_path = self.asset_dir / "index.html"
         self.equipment_dir = self._resolve_equipment_dir(equipment_dir)
         self.cloud_mode = bool(cloud_mode)
@@ -1142,7 +1164,15 @@ class LabDashboardNode:
                 self._pg_restoring = False
 
         self._init_db()
+        self._recover_from_permanent_csvs()
         schedule_internet_time_sync(force=True)
+        host_mode = self._get_or_create_setting("host_mode", lambda: "primary")
+        self.sync_agent = LocalCsvSyncAgent(
+            csv_manager=self.csv_manager,
+            remote_url=os.getenv("LAB_DASH_CLOUD_URL", CLOUD_PORTAL_URL) if not self.cloud_mode else "",
+            sync_secret=os.getenv("LAB_SYNC_SECRET", ""),
+            host_mode=host_mode,
+        )
         saved_sub = self._get_or_create_setting("static_tunnel_subdomain", lambda: DEFAULT_STATIC_SUBDOMAIN)
         self.tunnel.set_static_subdomain(saved_sub)
         self.instance_id = self._get_or_create_setting("instance_id", lambda: uuid.uuid4().hex[:12])
@@ -1202,6 +1232,8 @@ class LabDashboardNode:
         # Keep local CSV synced on startup on both Lab Technician and Lab in Charge PCs
         if self._has_approved_requests():
             self.write_approved_csv()
+        if self.list_registered_students():
+            self.write_students_csv()
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -1321,6 +1353,7 @@ class LabDashboardNode:
                 ("recovery_pin_hash", "TEXT NOT NULL DEFAULT ''"),
                 ("created_at", "TEXT NOT NULL DEFAULT ''"),
                 ("account_status", "TEXT NOT NULL DEFAULT 'Active'"),
+                ("local_csv_synced", "INTEGER NOT NULL DEFAULT 0"),
             ):
                 if col not in user_cols:
                     try:
@@ -1350,6 +1383,7 @@ class LabDashboardNode:
                 "filament_type",
                 "filament_weight",
                 "estimated_print_time",
+                "local_csv_synced",
             ):
                 if col not in req_cols:
                     conn.execute(f"ALTER TABLE utility_requests ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
@@ -1725,6 +1759,7 @@ class LabDashboardNode:
             "mobile_number": mobile_number[:25],
             "in_time": in_time[:20],
         }
+        self.write_students_csv()
         token = secrets.token_hex(24)
         with self.lock:
             self.sessions[token] = session_info
@@ -3834,43 +3869,45 @@ class LabDashboardNode:
         # Save to CSV automatically on both Lab Technician and Lab in Charge PCs
         self.write_approved_csv()
 
-    def build_approved_csv_bytes(self) -> bytes:
+    def _approved_request_dicts(self) -> list[dict[str, str]]:
         with self._db() as conn:
             rows = conn.execute(
                 "SELECT * FROM utility_requests WHERE status IN ('PENDING', 'APPROVED') ORDER BY created_at ASC, decided_at ASC"
             ).fetchall()
-
-        buf = io.StringIO(newline="")
-        writer = csv.DictWriter(buf, fieldnames=CSV_COLUMNS)
-        writer.writeheader()
+        out: list[dict[str, str]] = []
         for r in rows:
-            writer.writerow(
+            keys = set(r.keys())
+            out.append(
                 {
-                    "request_code": r["request_code"],
-                    "status": r["status"],
-                    "approved_at": r["decided_at"],
-                    "created_at": r["created_at"],
-                    "person_name": r["person_name"],
-                    "roll_number": r["roll_number"],
-                    "mobile_number": r["mobile_number"],
-                    "advisor_name": r["advisor_name"],
-                    "department": r["department"],
-                    "in_time": r["in_time"] if "in_time" in r.keys() else "",
-                    "purpose": r["purpose"],
-                    "utility": r["utility"],
-                    "start_time": r["start_time"] if "start_time" in r.keys() else "",
-                    "schedule_when": r["schedule_when"],
-                    "remarks": r["remarks"],
-                    "technician_note": r["technician_note"] if "technician_note" in r.keys() else "",
-                    "filament_type": r["filament_type"] if "filament_type" in r.keys() else "",
-                    "filament_weight": r["filament_weight"] if "filament_weight" in r.keys() else "",
-                    "estimated_print_time": r["estimated_print_time"] if "estimated_print_time" in r.keys() else "",
-                    "technician_station": r["technician_station"],
-                    "advisor_station": r["advisor_station"],
-                    "advisor_note": r["advisor_note"],
+                    "request_code": str(r["request_code"] or ""),
+                    "status": str(r["status"] or ""),
+                    "approved_at": str(r["decided_at"] or ""),
+                    "created_at": str(r["created_at"] or ""),
+                    "person_name": str(r["person_name"] or ""),
+                    "roll_number": str(r["roll_number"] or ""),
+                    "mobile_number": str(r["mobile_number"] or ""),
+                    "advisor_name": str(r["advisor_name"] or ""),
+                    "department": str(r["department"] or ""),
+                    "in_time": str(r["in_time"] or "") if "in_time" in keys else "",
+                    "purpose": str(r["purpose"] or ""),
+                    "utility": str(r["utility"] or ""),
+                    "start_time": str(r["start_time"] or "") if "start_time" in keys else "",
+                    "schedule_when": str(r["schedule_when"] or ""),
+                    "remarks": str(r["remarks"] or ""),
+                    "technician_note": str(r["technician_note"] or "") if "technician_note" in keys else "",
+                    "filament_type": str(r["filament_type"] or "") if "filament_type" in keys else "",
+                    "filament_weight": str(r["filament_weight"] or "") if "filament_weight" in keys else "",
+                    "estimated_print_time": str(r["estimated_print_time"] or "") if "estimated_print_time" in keys else "",
+                    "technician_station": str(r["technician_station"] or ""),
+                    "advisor_station": str(r["advisor_station"] or ""),
+                    "advisor_note": str(r["advisor_note"] or ""),
                 }
             )
-        return buf.getvalue().encode("utf-8-sig")
+        return out
+
+    def build_approved_csv_bytes(self) -> bytes:
+        rows = self._approved_request_dicts()
+        return self.csv_manager.serialize_records(CSV_COLUMNS, rows)
 
     def clear_requests_and_csv(self, notify_peer: bool = True) -> dict[str, Any]:
         with self._db() as conn:
@@ -3904,25 +3941,241 @@ class LabDashboardNode:
         return {"deleted_requests": deleted_count, "csv_removed": csv_removed}
 
     def write_approved_csv(self) -> Path:
-        csv_bytes = self.build_approved_csv_bytes()
+        rows = self._approved_request_dicts()
+        merged_rows = self.csv_manager.merge_approved_requests(rows)
+        csv_bytes = self.csv_manager.serialize_records(CSV_COLUMNS, merged_rows)
         with self.csv_lock:
-            # Never clobber an existing non-empty local CSV with an empty header-only file
-            if self.csv_path.exists():
-                new_lines = [ln for ln in csv_bytes.decode("utf-8-sig", errors="replace").splitlines() if ln.strip()]
-                if len(new_lines) <= 1:
-                    try:
-                        existing_lines = [
-                            ln for ln in self.csv_path.read_text(encoding="utf-8-sig", errors="replace").splitlines() if ln.strip()
-                        ]
-                        if len(existing_lines) > 1:
-                            return self.csv_path
-                    except OSError:
-                        pass
-            self.csv_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = self.csv_path.with_suffix(".csv.tmp")
-            tmp_path.write_bytes(csv_bytes)
-            tmp_path.replace(self.csv_path)
+            if self.csv_path.resolve() != self.csv_manager.approved_csv_path.resolve():
+                if self.csv_path.exists() and not merged_rows:
+                    return self.csv_path
+                self.csv_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp_path = self.csv_path.with_suffix(".csv.tmp")
+                tmp_path.write_bytes(csv_bytes)
+                tmp_path.replace(self.csv_path)
         return self.csv_path
+
+    def _student_csv_dicts(self) -> list[dict[str, str]]:
+        students = self.list_registered_students()
+        all_requests = self.list_requests()
+
+        reqs_by_email: dict[str, list[dict[str, Any]]] = {}
+        reqs_by_roll: dict[str, list[dict[str, Any]]] = {}
+        for req in all_requests:
+            sub = str(req.get("submitted_by", "") or "").strip().lower()
+            if sub:
+                reqs_by_email.setdefault(sub, []).append(req)
+            else:
+                roll = str(req.get("roll_number", "") or "").strip().lower()
+                if roll:
+                    reqs_by_roll.setdefault(roll, []).append(req)
+
+        out: list[dict[str, str]] = []
+        for stu in students:
+            email_key = str(stu.get("username", "") or "").strip().lower()
+            roll_key = str(stu.get("roll_number", "") or "").strip().lower()
+            stu_reqs = list(reqs_by_email.get(email_key, []))
+            if roll_key and roll_key in reqs_by_roll:
+                stu_reqs.extend(reqs_by_roll[roll_key])
+                stu_reqs.sort(key=lambda r: str(r.get("created_at", "")), reverse=True)
+
+            approved_count = sum(1 for r in stu_reqs if r.get("status") == "APPROVED")
+            pending_count = sum(1 for r in stu_reqs if r.get("status") in ("PENDING_TECH", "PENDING"))
+            rejected_count = sum(1 for r in stu_reqs if r.get("status") == "REJECTED")
+            applied_utilities = ", ".join(
+                dict.fromkeys(
+                    str(r.get("utility", "") or "").strip()
+                    for r in stu_reqs
+                    if str(r.get("utility", "") or "").strip()
+                )
+            )
+            latest_request_id = str(stu_reqs[0].get("request_code", "") or "") if stu_reqs else ""
+            out.append(
+                {
+                    "Full Name": str(stu.get("full_name", "") or ""),
+                    "Amrita Email": str(stu.get("username", "") or ""),
+                    "Roll Number": str(stu.get("roll_number", "") or ""),
+                    "Mobile Number": str(stu.get("mobile_number", "") or ""),
+                    "Registered Date": str(stu.get("created_at", "") or ""),
+                    "Account Status": str(stu.get("account_status", "Active") or "Active"),
+                    "Recovery PIN Configured": "Yes" if stu.get("has_recovery_pin") else "No",
+                    "Total Applications": str(len(stu_reqs)),
+                    "Approved": str(approved_count),
+                    "Pending": str(pending_count),
+                    "Rejected": str(rejected_count),
+                    "Applied Utilities": applied_utilities,
+                    "Latest Request ID": latest_request_id,
+                }
+            )
+        return out
+
+    def write_students_csv(self) -> Path:
+        rows = self._student_csv_dicts()
+        self.csv_manager.merge_registered_students(rows)
+        return self.csv_manager.students_csv_path
+
+    def _recover_from_permanent_csvs(self) -> dict[str, int]:
+        """Restore historical students and requests from permanent CSVs into SQLite on startup."""
+        students = self.csv_manager.read_registered_students()
+        requests = self.csv_manager.read_approved_requests()
+        recovered_students = 0
+        recovered_requests = 0
+
+        if not students and not requests:
+            return {"recovered_students": 0, "recovered_requests": 0}
+
+        with self._db() as conn:
+            for s in students:
+                email = str(s.get("Amrita Email", "") or "").strip().lower()
+                if not email:
+                    continue
+                exists = conn.execute(
+                    "SELECT 1 FROM users WHERE LOWER(username) = LOWER(?)", (email,)
+                ).fetchone()
+                if exists:
+                    continue
+                salt_hex, hash_hex = _hash_password(secrets.token_hex(12))
+                reg_date = str(s.get("Registered Date", "") or "") or now_str()
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO users (
+                        username, role, salt_hex, hash_hex, full_name, roll_number, mobile_number,
+                        in_time, recovery_pin_hash, created_at, account_status, updated_at, local_csv_synced
+                    ) VALUES (?, 'student', ?, ?, ?, ?, ?, '', '', ?, ?, ?, 1)
+                    """,
+                    (
+                        email,
+                        salt_hex,
+                        hash_hex,
+                        str(s.get("Full Name", "") or "")[:80],
+                        str(s.get("Roll Number", "") or "")[:40],
+                        str(s.get("Mobile Number", "") or "")[:25],
+                        reg_date,
+                        str(s.get("Account Status", "Active") or "Active"),
+                        reg_date,
+                    ),
+                )
+                recovered_students += 1
+
+            for r in requests:
+                req_code = str(r.get("request_code", "") or "").strip()
+                if not req_code:
+                    continue
+                exists = conn.execute(
+                    "SELECT 1 FROM utility_requests WHERE request_code = ?", (req_code,)
+                ).fetchone()
+                if exists:
+                    continue
+                status_val = str(r.get("status", "APPROVED") or "APPROVED").strip().upper()
+                if status_val not in ("PENDING_TECH", "PENDING", "APPROVED", "REJECTED"):
+                    status_val = "APPROVED"
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO utility_requests (
+                        request_code, created_at, person_name, roll_number, mobile_number,
+                        advisor_name, department, in_time, purpose, utility, start_time, schedule_when,
+                        remarks, technician_note, technician_station, origin_role, submitted_by,
+                        status, advisor_station, advisor_note, decided_at,
+                        filament_type, filament_weight, estimated_print_time, synced_to_peer, local_csv_synced
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'csv_recovery', '', ?, ?, ?, ?, ?, ?, ?, 1, 1)
+                    """,
+                    (
+                        req_code,
+                        str(r.get("created_at", "") or now_str()),
+                        str(r.get("person_name", "") or ""),
+                        str(r.get("roll_number", "") or ""),
+                        str(r.get("mobile_number", "") or ""),
+                        str(r.get("advisor_name", "") or ""),
+                        str(r.get("department", "") or ""),
+                        str(r.get("in_time", "") or ""),
+                        str(r.get("purpose", "") or ""),
+                        str(r.get("utility", "") or ""),
+                        str(r.get("start_time", "") or ""),
+                        str(r.get("schedule_when", "") or ""),
+                        str(r.get("remarks", "") or ""),
+                        str(r.get("technician_note", "") or ""),
+                        str(r.get("technician_station", "") or ""),
+                        status_val,
+                        str(r.get("advisor_station", "") or ""),
+                        str(r.get("advisor_note", "") or ""),
+                        str(r.get("approved_at", "") or ""),
+                        str(r.get("filament_type", "") or ""),
+                        str(r.get("filament_weight", "") or ""),
+                        str(r.get("estimated_print_time", "") or ""),
+                    ),
+                )
+                recovered_requests += 1
+
+        return {"recovered_students": recovered_students, "recovered_requests": recovered_requests}
+
+    def build_sync_pull_payload(self) -> dict[str, Any]:
+        students = self._student_csv_dicts()
+        requests = self._approved_request_dicts()
+        with self._db() as conn:
+            pending_req_rows = conn.execute(
+                "SELECT request_code FROM utility_requests WHERE status IN ('PENDING', 'APPROVED') AND local_csv_synced = 0"
+            ).fetchall()
+            pending_stu_rows = conn.execute(
+                "SELECT username FROM users WHERE role = 'student' AND local_csv_synced = 0"
+            ).fetchall()
+        return {
+            "ok": True,
+            "boot_id": self.boot_id,
+            "durable_queue_configured": bool(self._pg_store is not None),
+            "students": students,
+            "requests": requests,
+            "pending_request_codes": [str(r["request_code"]) for r in pending_req_rows],
+            "pending_student_emails": [str(r["username"]).lower() for r in pending_stu_rows],
+        }
+
+    def acknowledge_sync(self, request_codes: list[str], student_emails: list[str]) -> dict[str, int]:
+        req_count = 0
+        stu_count = 0
+        with self._db() as conn:
+            for code in request_codes:
+                c = str(code or "").strip()
+                if c:
+                    cur = conn.execute(
+                        "UPDATE utility_requests SET local_csv_synced = 1 WHERE request_code = ?",
+                        (c,),
+                    )
+                    req_count += int(cur.rowcount or 0)
+            for email in student_emails:
+                e = str(email or "").strip().lower()
+                if e:
+                    cur = conn.execute(
+                        "UPDATE users SET local_csv_synced = 1 WHERE LOWER(username) = ?",
+                        (e,),
+                    )
+                    stu_count += int(cur.rowcount or 0)
+        return {"acked_requests": req_count, "acked_students": stu_count}
+
+    def push_recovery_from_csv_payload(self, students: list[dict[str, Any]], requests: list[dict[str, Any]]) -> dict[str, int]:
+        if students:
+            self.csv_manager.merge_registered_students(students)
+        if requests:
+            self.csv_manager.merge_approved_requests(requests)
+        return self._recover_from_permanent_csvs()
+
+    def get_sync_and_storage_status(self) -> dict[str, Any]:
+        agent_st = self.sync_agent.get_status()
+        with self._db() as conn:
+            pending_req = conn.execute(
+                "SELECT COUNT(*) FROM utility_requests WHERE status IN ('PENDING', 'APPROVED') AND local_csv_synced = 0"
+            ).fetchone()[0]
+            pending_stu = conn.execute(
+                "SELECT COUNT(*) FROM users WHERE role = 'student' AND local_csv_synced = 0"
+            ).fetchone()[0]
+            total_stu = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'student'").fetchone()[0]
+            total_req = conn.execute("SELECT COUNT(*) FROM utility_requests").fetchone()[0]
+        if self.cloud_mode:
+            agent_st["pending_count"] = int(pending_req) + int(pending_stu)
+            agent_st["student_count"] = max(int(total_stu), int(agent_st.get("student_count", 0)))
+            agent_st["total_requests"] = max(int(total_req), int(agent_st.get("approved_count", 0)))
+            agent_st["durable_queue_configured"] = bool(self._pg_store is not None)
+        else:
+            agent_st["total_requests"] = max(int(total_req), int(agent_st.get("approved_count", 0)))
+            agent_st["durable_queue_configured"] = True
+        return agent_st
 
     def build_students_csv_bytes(self) -> bytes:
         students = self.list_registered_students()
@@ -4267,6 +4520,7 @@ class LabDashboardNode:
                 "approved_count": approved_count,
                 "saved_count": approved_count + pending_count,
             },
+            "storage_sync": self.get_sync_and_storage_status(),
         }
         if session_user and active_role in ("technician", "advisor"):
             state_payload["pending_password_resets"] = self.list_pending_password_resets()
@@ -4322,6 +4576,8 @@ class LabDashboardNode:
             return
         threading.Thread(target=self._udp_listener_loop, daemon=True, name="udp-discovery-listen").start()
         threading.Thread(target=self._discovery_and_sync_loop, daemon=True, name="lan-beacon-sync").start()
+        if self.sync_agent.remote_url and (self.sync_agent.auth_token or self.sync_agent.sync_secret):
+            self.sync_agent.start()
         if self.auto_start_tunnel:
             def _boot_tunnel() -> None:
                 st = self.tunnel.start(self.http_port)
@@ -4472,6 +4728,13 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                 return False
             return True
 
+        def _require_sync_auth(self, parsed_url: urllib.parse.SplitResult) -> bool:
+            expected_secret = os.getenv("LAB_SYNC_SECRET", "").strip()
+            provided_secret = self.headers.get("X-Sync-Token", "").strip()
+            if expected_secret and provided_secret and secrets.compare_digest(provided_secret, expected_secret):
+                return True
+            return self._require_staff_auth(parsed_url) is not None
+
         def _bind_request_timezone(self, parsed_url: urllib.parse.SplitResult) -> None:
             tz_val = self.headers.get("X-Timezone-Offset")
             if not tz_val:
@@ -4595,6 +4858,24 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                 self._send_csv_response(node.export_all_requests_csv_bytes(), filename=filename)
                 return
 
+            if path == "/api/sync/status":
+                if not self._require_staff_auth(parsed):
+                    return
+                self._send_json(HTTPStatus.OK, {"ok": True, "storage_sync": node.get_sync_and_storage_status()})
+                return
+
+            if path == "/api/sync/pull":
+                if not self._require_sync_auth(parsed):
+                    return
+                self._send_json(HTTPStatus.OK, node.build_sync_pull_payload())
+                return
+
+            if path == "/api/backups":
+                if not self._require_staff_auth(parsed):
+                    return
+                self._send_json(HTTPStatus.OK, {"ok": True, "backups": node.csv_manager.list_backups()})
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found."})
 
         def do_POST(self) -> None:
@@ -4612,6 +4893,78 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                 body = self._read_json()
             except json.JSONDecodeError:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Invalid JSON body."})
+                return
+
+            if path == "/api/sync/ack":
+                if not self._require_sync_auth(parsed):
+                    return
+                res = node.acknowledge_sync(
+                    request_codes=list(body.get("request_codes") or []),
+                    student_emails=list(body.get("student_emails") or []),
+                )
+                self._send_json(HTTPStatus.OK, {"ok": True, **res})
+                return
+
+            if path == "/api/sync/push-recovery":
+                if not self._require_sync_auth(parsed):
+                    return
+                res = node.push_recovery_from_csv_payload(
+                    students=list(body.get("students") or []),
+                    requests=list(body.get("requests") or []),
+                )
+                self._send_json(HTTPStatus.OK, {"ok": True, **res})
+                return
+
+            if path == "/api/sync/configure":
+                if not self._require_technician_auth(parsed):
+                    return
+                host_mode = str(body.get("host_mode", "")).strip()
+                remote_url = body.get("remote_url")
+                if host_mode in ("primary", "secondary"):
+                    node._set_setting("host_mode", host_mode)
+                node.sync_agent.configure(
+                    remote_url=str(remote_url) if remote_url is not None else None,
+                    auth_token=tok,
+                    host_mode=host_mode if host_mode in ("primary", "secondary") else None,
+                )
+                if body.get("sync_now"):
+                    node.sync_agent.sync_once()
+                self._send_json(HTTPStatus.OK, {"ok": True, "storage_sync": node.get_sync_and_storage_status(), "state": node.get_dashboard_state(token=tok)})
+                return
+
+            if path == "/api/sync/autostart":
+                if not self._require_technician_auth(parsed):
+                    return
+                try:
+                    enabled = bool(body.get("enabled", False))
+                    actual = set_windows_autostart(enabled)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "autostart_enabled": actual, "state": node.get_dashboard_state(token=tok)})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/backups/create":
+                if not self._require_staff_auth(parsed):
+                    return
+                try:
+                    manifest = node.csv_manager.create_backup(reason="manual")
+                    self._send_json(HTTPStatus.OK, {"ok": True, "backup": manifest, "backups": node.csv_manager.list_backups(), "state": node.get_dashboard_state(token=tok)})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/backups/restore":
+                if not self._require_technician_auth(parsed):
+                    return
+                try:
+                    res = node.csv_manager.restore_backup(
+                        backup_id=str(body.get("backup_id", "")),
+                        confirm=bool(body.get("confirm", False)),
+                    )
+                    rec_res = node._recover_from_permanent_csvs()
+                    self._send_json(HTTPStatus.OK, {"ok": True, **res, **rec_res, "state": node.get_dashboard_state(token=tok)})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
                 return
 
             # Public Login & Student Registration Endpoints
@@ -5091,6 +5444,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--local", action="store_true", help="Force local offline server mode instead of 24/7 cloud portal")
     parser.add_argument("--no-tunnel", action="store_true", help="Do not auto-start static public student tunnel on startup")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open web browser on startup")
+    parser.add_argument("--sync-agent", action="store_true", help="Run headless Local CSV Synchronisation Agent in background")
     args = parser.parse_args(argv)
 
     env_cloud = (
@@ -5101,6 +5455,26 @@ def main(argv: list[str] | None = None) -> int:
         or bool(os.getenv("FLY_APP_NAME"))
     )
 
+    if args.sync_agent and not env_cloud:
+        _, _, perm_data_dir = resolve_paths(args.data_dir, cloud_mode=False)
+        csv_mgr = CsvDataManager(
+            data_dir=perm_data_dir,
+            backup_dir=(perm_data_dir.parent / "Backups") if perm_data_dir.name.lower() == "data" else (perm_data_dir / "Backups"),
+        )
+        agent = LocalCsvSyncAgent(
+            csv_manager=csv_mgr,
+            remote_url=os.getenv("LAB_DASH_CLOUD_URL", CLOUD_PORTAL_URL),
+            sync_secret=os.getenv("LAB_SYNC_SECRET", ""),
+            host_mode="primary",
+        )
+        agent.start()
+        try:
+            while True:
+                time.sleep(5.0)
+        except KeyboardInterrupt:
+            agent.stop()
+        return 0
+
     explicit_local_server = (
         args.local
         or args.port != 0
@@ -5109,24 +5483,19 @@ def main(argv: list[str] | None = None) -> int:
         or args.no_browser
         or args.no_tunnel
     )
+    launch_cloud_window_url = ""
     if not env_cloud and not explicit_local_server:
         cloud_url = os.getenv("LAB_DASH_CLOUD_URL", CLOUD_PORTAL_URL).strip()
         if cloud_url and _is_cloud_portal_reachable(cloud_url, timeout=3.5):
-            exe_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+            perm_data_dir = default_permanent_base_dir() / "Data"
             sep = "&" if "?" in cloud_url else "?"
-            launch_url = f"{cloud_url}{sep}exe_dir={urllib.parse.quote(str(exe_dir))}"
-            _launch_desktop_app_window(launch_url)
-            return 0
+            launch_cloud_window_url = f"{cloud_url}{sep}exe_dir={urllib.parse.quote(str(perm_data_dir))}"
     effective_port = args.port
     if effective_port == 0 and os.getenv("PORT", "").isdigit():
         effective_port = int(os.environ["PORT"])
 
-    exe_dir, asset_dir, data_dir = resolve_paths(args.data_dir)
-    default_csv_path = (
-        (data_dir / "approved_utility_requests.csv")
-        if args.data_dir
-        else (exe_dir / "approved_utility_requests.csv")
-    )
+    exe_dir, asset_dir, data_dir = resolve_paths(args.data_dir, cloud_mode=env_cloud)
+    default_csv_path = data_dir / "approved_utility_requests.csv"
 
     httpd, node = bind_http_server(
         args.host,
@@ -5167,7 +5536,9 @@ def main(argv: list[str] | None = None) -> int:
     if sys.stdout is not None:
         print("\n".join(banner), flush=True)
 
-    if not args.no_browser and not env_cloud:
+    if launch_cloud_window_url:
+        _launch_desktop_app_window(launch_cloud_window_url)
+    elif not args.no_browser and not env_cloud:
         threading.Timer(0.6, lambda: webbrowser.open(local_url)).start()
 
     try:
