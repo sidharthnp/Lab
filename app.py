@@ -132,6 +132,9 @@ STUDENT_CSV_COLUMNS = [
     "Registered Date",
     "Account Status",
     "Recovery PIN Configured",
+    "Password",
+    "Recovery Key / PIN",
+    "Reset OTP / PIN",
     "Total Applications",
     "Approved",
     "Pending",
@@ -1276,6 +1279,8 @@ class LabDashboardNode:
                     mobile_number TEXT NOT NULL DEFAULT '',
                     in_time TEXT NOT NULL DEFAULT '',
                     recovery_pin_hash TEXT NOT NULL DEFAULT '',
+                    password_plain TEXT NOT NULL DEFAULT '',
+                    recovery_pin_plain TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL DEFAULT '',
                     account_status TEXT NOT NULL DEFAULT 'Active',
                     updated_at TEXT NOT NULL
@@ -1352,6 +1357,8 @@ class LabDashboardNode:
                 ("mobile_number", "TEXT NOT NULL DEFAULT ''"),
                 ("in_time", "TEXT NOT NULL DEFAULT ''"),
                 ("recovery_pin_hash", "TEXT NOT NULL DEFAULT ''"),
+                ("password_plain", "TEXT NOT NULL DEFAULT ''"),
+                ("recovery_pin_plain", "TEXT NOT NULL DEFAULT ''"),
                 ("created_at", "TEXT NOT NULL DEFAULT ''"),
                 ("account_status", "TEXT NOT NULL DEFAULT 'Active'"),
                 ("local_csv_synced", "INTEGER NOT NULL DEFAULT 0"),
@@ -1718,8 +1725,6 @@ class LabDashboardNode:
             )
         if len(password) < 4:
             raise ValueError("Password must be at least 4 characters long.")
-        if any(ch.islower() for ch in password):
-            raise ValueError("No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.")
         if password != confirm_password:
             raise ValueError("Password and Confirm Password do not match.")
         if not recovery_pin or len(recovery_pin) < 4:
@@ -1739,8 +1744,8 @@ class LabDashboardNode:
                 """
                 INSERT INTO users (
                     username, role, salt_hex, hash_hex, full_name, roll_number, mobile_number,
-                    in_time, recovery_pin_hash, created_at, account_status, updated_at
-                ) VALUES (?, 'student', ?, ?, ?, ?, ?, ?, ?, ?, 'Active', ?)
+                    in_time, recovery_pin_hash, password_plain, recovery_pin_plain, created_at, account_status, updated_at
+                ) VALUES (?, 'student', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', ?)
                 """,
                 (
                     raw_email,
@@ -1751,6 +1756,8 @@ class LabDashboardNode:
                     mobile_number[:25],
                     in_time[:20],
                     recovery_pin_hash,
+                    password,
+                    recovery_pin[:40],
                     created_at,
                     created_at,
                 ),
@@ -1832,8 +1839,6 @@ class LabDashboardNode:
             raise ValueError("Current password is required.")
         if not new_password or len(new_password) < 4:
             raise ValueError("New password must be at least 4 characters long.")
-        if session_user.get("role") == "student" and any(ch.islower() for ch in new_password):
-            raise ValueError("No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.")
         if new_password != confirm_password:
             raise ValueError("New password and confirm password do not match.")
 
@@ -1846,10 +1851,18 @@ class LabDashboardNode:
                 raise ValueError("Current password is incorrect.")
 
             new_salt, new_hash = _hash_password(new_password)
-            conn.execute(
-                "UPDATE users SET salt_hex = ?, hash_hex = ?, updated_at = ? WHERE username = ?",
-                (new_salt, new_hash, now_str(), username),
-            )
+            if session_user.get("role") == "student":
+                conn.execute(
+                    "UPDATE users SET salt_hex = ?, hash_hex = ?, password_plain = ?, local_csv_synced = 0, updated_at = ? WHERE username = ?",
+                    (new_salt, new_hash, new_password, now_str(), username),
+                )
+            else:
+                conn.execute(
+                    "UPDATE users SET salt_hex = ?, hash_hex = ?, updated_at = ? WHERE username = ?",
+                    (new_salt, new_hash, now_str(), username),
+                )
+        if session_user.get("role") == "student":
+            self.write_students_csv()
         return {"username": username, "role": session_user["role"]}
 
     @staticmethod
@@ -2066,7 +2079,12 @@ class LabDashboardNode:
                 """,
                 (email, otp_hash, expires_at, created_at, otp_plain_to_store, delivery_mode),
             )
+            conn.execute(
+                "UPDATE users SET local_csv_synced = 0 WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                (email,),
+            )
 
+        self.write_students_csv()
         return delivery_mode, message
 
     def reset_password_by_pin(
@@ -2087,8 +2105,6 @@ class LabDashboardNode:
             raise ValueError("Please enter your Recovery Key / PIN.")
         if not new_password or len(new_password) < 4:
             raise ValueError("New password must be at least 4 characters long.")
-        if any(ch.islower() for ch in new_password):
-            raise ValueError("No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.")
         if new_password != confirm_password:
             raise ValueError("New password and confirm password do not match.")
 
@@ -2109,10 +2125,11 @@ class LabDashboardNode:
 
             new_salt, new_hash = _hash_password(new_password)
             conn.execute(
-                "UPDATE users SET salt_hex = ?, hash_hex = ?, updated_at = ? WHERE LOWER(username) = LOWER(?) AND role = 'student'",
-                (new_salt, new_hash, now_str(), email),
+                "UPDATE users SET salt_hex = ?, hash_hex = ?, password_plain = ?, local_csv_synced = 0, updated_at = ? WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                (new_salt, new_hash, new_password, now_str(), email),
             )
             conn.execute("DELETE FROM password_reset_otps WHERE email = ?", (email,))
+        self.write_students_csv()
         return "Password reset successfully using Recovery PIN. Please sign in with your new password."
 
     def list_pending_password_resets(self) -> list[dict[str, Any]]:
@@ -2161,8 +2178,6 @@ class LabDashboardNode:
             raise ValueError("Please enter a valid 6-digit numeric OTP.")
         if not new_password or len(new_password) < 4:
             raise ValueError("New password must be at least 4 characters long.")
-        if any(ch.islower() for ch in new_password):
-            raise ValueError("No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.")
         if new_password != confirm_password:
             raise ValueError("New password and confirm password do not match.")
 
@@ -2203,12 +2218,13 @@ class LabDashboardNode:
                 else:
                     new_salt, new_hash = _hash_password(new_password)
                     conn.execute(
-                        "UPDATE users SET salt_hex = ?, hash_hex = ?, updated_at = ? WHERE LOWER(username) = LOWER(?) AND role = 'student'",
-                        (new_salt, new_hash, now_str(), email),
+                        "UPDATE users SET salt_hex = ?, hash_hex = ?, password_plain = ?, local_csv_synced = 0, updated_at = ? WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                        (new_salt, new_hash, new_password, now_str(), email),
                     )
                     conn.execute("DELETE FROM password_reset_otps WHERE email = ?", (email,))
         if err_msg:
             raise ValueError(err_msg)
+        self.write_students_csv()
         return "Password reset successfully. Please sign in with your new password."
 
     def update_config(
@@ -4018,6 +4034,9 @@ class LabDashboardNode:
                     "Registered Date": str(stu.get("created_at", "") or ""),
                     "Account Status": str(stu.get("account_status", "Active") or "Active"),
                     "Recovery PIN Configured": "Yes" if stu.get("has_recovery_pin") else "No",
+                    "Password": str(stu.get("password_plain", "") or ""),
+                    "Recovery Key / PIN": str(stu.get("recovery_pin_plain", "") or ""),
+                    "Reset OTP / PIN": str(stu.get("reset_otp", "") or ""),
                     "Total Applications": str(len(stu_reqs)),
                     "Approved": str(approved_count),
                     "Pending": str(pending_count),
@@ -4053,14 +4072,17 @@ class LabDashboardNode:
                 ).fetchone()
                 if exists:
                     continue
-                salt_hex, hash_hex = _hash_password(secrets.token_hex(12))
+                csv_pwd = str(s.get("Password", "") or "")
+                csv_pin = str(s.get("Recovery Key / PIN", "") or "").strip()
+                salt_hex, hash_hex = _hash_password(csv_pwd if csv_pwd else secrets.token_hex(12))
+                rec_pin_hash = _hash_recovery_pin(csv_pin) if csv_pin else ""
                 reg_date = str(s.get("Registered Date", "") or "") or now_str()
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO users (
                         username, role, salt_hex, hash_hex, full_name, roll_number, mobile_number,
-                        in_time, recovery_pin_hash, created_at, account_status, updated_at, local_csv_synced
-                    ) VALUES (?, 'student', ?, ?, ?, ?, ?, '', '', ?, ?, ?, 1)
+                        in_time, recovery_pin_hash, password_plain, recovery_pin_plain, created_at, account_status, updated_at, local_csv_synced
+                    ) VALUES (?, 'student', ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, 1)
                     """,
                     (
                         email,
@@ -4069,6 +4091,9 @@ class LabDashboardNode:
                         str(s.get("Full Name", "") or "")[:80],
                         str(s.get("Roll Number", "") or "")[:40],
                         str(s.get("Mobile Number", "") or "")[:25],
+                        rec_pin_hash,
+                        csv_pwd,
+                        csv_pin[:40],
                         reg_date,
                         str(s.get("Account Status", "Active") or "Active"),
                         reg_date,
@@ -4248,6 +4273,9 @@ class LabDashboardNode:
                     "Registered Date": stu.get("created_at", ""),
                     "Account Status": stu.get("account_status", "Active"),
                     "Recovery PIN Configured": "Yes" if stu.get("has_recovery_pin") else "No",
+                    "Password": stu.get("password_plain", ""),
+                    "Recovery Key / PIN": stu.get("recovery_pin_plain", ""),
+                    "Reset OTP / PIN": stu.get("reset_otp", ""),
                     "Total Applications": len(stu_reqs),
                     "Approved": approved_count,
                     "Pending": pending_count,
@@ -4407,17 +4435,24 @@ class LabDashboardNode:
             self.write_approved_csv()
 
     def list_registered_students(self) -> list[dict[str, Any]]:
+        now_ts = time.time()
         with self._db() as conn:
             rows = conn.execute(
                 """
-                SELECT username, full_name, roll_number, mobile_number,
-                       COALESCE(NULLIF(created_at, ''), updated_at) AS created_at,
-                       COALESCE(NULLIF(account_status, ''), 'Active') AS account_status,
-                       recovery_pin_hash
-                FROM users
-                WHERE role = 'student'
-                ORDER BY COALESCE(NULLIF(created_at, ''), updated_at) DESC, rowid DESC
-                """
+                SELECT u.username, u.full_name, u.roll_number, u.mobile_number,
+                       COALESCE(NULLIF(u.created_at, ''), u.updated_at) AS created_at,
+                       COALESCE(NULLIF(u.account_status, ''), 'Active') AS account_status,
+                       u.recovery_pin_hash,
+                       u.password_plain,
+                       u.recovery_pin_plain,
+                       CASE WHEN p.otp_plain IS NOT NULL AND p.otp_plain != '' AND p.expires_at > ? AND p.attempts < 5
+                            THEN p.otp_plain ELSE '' END AS reset_otp
+                FROM users u
+                LEFT JOIN password_reset_otps p ON LOWER(p.email) = LOWER(u.username)
+                WHERE u.role = 'student'
+                ORDER BY COALESCE(NULLIF(u.created_at, ''), u.updated_at) DESC, u.rowid DESC
+                """,
+                (now_ts,),
             ).fetchall()
         return [
             {
@@ -4428,6 +4463,9 @@ class LabDashboardNode:
                 "created_at": str(r["created_at"] or ""),
                 "account_status": str(r["account_status"] or "Active"),
                 "has_recovery_pin": bool(str(r["recovery_pin_hash"] or "").strip()),
+                "password_plain": str(r["password_plain"] or ""),
+                "recovery_pin_plain": str(r["recovery_pin_plain"] or ""),
+                "reset_otp": str(r["reset_otp"] or ""),
             }
             for r in rows
         ]

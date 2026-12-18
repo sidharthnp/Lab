@@ -2515,8 +2515,8 @@
             </div>
             <div class="form-row-2">
               <div class="form-group">
-                <label for="regPassword">Set Password <span class="req">*</span> <span class="opt">(No lowercase)</span></label>
-                <input type="password" id="regPassword" autocomplete="new-password" minlength="4" placeholder="UPPERCASE / digits only" required />
+                <label for="regPassword">Set Password <span class="req">*</span></label>
+                <input type="password" id="regPassword" autocomplete="new-password" minlength="4" placeholder="Min 4 characters" required />
               </div>
               <div class="form-group">
                 <label for="regConfirm">Confirm Password <span class="req">*</span></label>
@@ -3301,7 +3301,9 @@
                 <th>Full Name</th>
                 <th>Amrita Email</th>
                 <th>Roll No.</th>
-                <th>Recovery PIN</th>
+                <th>Password</th>
+                <th>Recovery Key / PIN</th>
+                <th>Reset OTP / PIN</th>
                 <th>Registered Date</th>
                 <th>Account Status</th>
               </tr>
@@ -3881,13 +3883,6 @@
         errEl.textContent = "Roll Number is required.";
         errEl.classList.remove("hidden");
         document.getElementById("regRollNumber")?.focus();
-        return;
-      }
-      const regPwd = document.getElementById("regPassword").value || "";
-      if (/[a-z]/.test(regPwd)) {
-        errEl.textContent = "No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.";
-        errEl.classList.remove("hidden");
-        document.getElementById("regPassword")?.focus();
         return;
       }
       const recovery_pin = (document.getElementById("regRecoveryPin").value || "").trim();
@@ -6346,21 +6341,30 @@
       const regBody = document.getElementById("techRegisteredStudentsBody");
       if (regBody) {
         if (regStudents.length === 0) {
-          setHtmlIfChanged(regBody, "tech_reg_students", `<tr><td colspan="6" class="empty-state">No registered students found yet.</td></tr>`);
+          setHtmlIfChanged(regBody, "tech_reg_students", `<tr><td colspan="8" class="empty-state">No registered students found yet.</td></tr>`);
         } else {
           setHtmlIfChanged(regBody, "tech_reg_students", regStudents.map(s => {
             const statusText = s.account_status || "Active";
             const isActive = statusText.toLowerCase() === "active";
+            const pwdDisplay = s.password_plain
+              ? `<code style="font-family:Consolas,monospace;font-size:12px;background:#f8fafc;padding:2px 6px;border-radius:4px;border:1px solid #e2e8f0;">${esc(s.password_plain)}</code>`
+              : `<span style="color:var(--muted);">—</span>`;
+            const pinDisplay = s.recovery_pin_plain
+              ? `<code style="font-family:Consolas,monospace;font-size:12px;background:#fdf2f8;color:#880e4f;padding:2px 6px;border-radius:4px;border:1px solid #fbcfe8;">${esc(s.recovery_pin_plain)}</code>`
+              : (s.has_recovery_pin
+                ? `<span class="badge badge-approved">Configured</span>`
+                : `<span class="badge badge-disconnected">Not Set</span>`);
+            const otpDisplay = s.reset_otp
+              ? `<code style="font-family:Consolas,monospace;font-size:12px;background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;border:1px solid #fcd34d;">${esc(s.reset_otp)}</code>`
+              : `<span style="color:var(--muted);">—</span>`;
             return `
               <tr>
                 <td><strong>${esc(s.full_name || "—")}</strong></td>
                 <td style="word-break:break-all;">${esc(s.username || "—")}</td>
                 <td>${esc(s.roll_number || "—")}</td>
-                <td>
-                  ${s.has_recovery_pin
-                    ? `<span class="badge badge-approved">Configured</span>`
-                    : `<span class="badge badge-disconnected">Not Set</span>`}
-                </td>
+                <td>${pwdDisplay}</td>
+                <td>${pinDisplay}</td>
+                <td>${otpDisplay}</td>
                 <td style="font-size:12px;color:var(--muted);">${esc(s.created_at || "—")}</td>
                 <td><span class="badge ${isActive ? 'badge-approved' : 'badge-pending'}">${esc(statusText)}</span></td>
               </tr>
