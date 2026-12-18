@@ -3317,6 +3317,38 @@
     <!-- ============================================================ -->
     <div id="advisorSection" class="hidden">
 
+      <!-- Active Equipment Bookings Intimation & Release Panel (Lab in Charge) -->
+      <section class="card" id="advBookingsCard">
+        <div class="card-header">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h3>
+              <span class="card-icon-pill pill-crimson" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              </span>
+              Active Equipment Slot Bookings
+            </h3>
+            <span class="badge badge-pending" id="advActiveBookingsBadge">0 Active</span>
+          </div>
+          <span style="font-size:12px;color:var(--muted);">
+            Applied equipment stays <strong>Not Available</strong> until the Lab Technician or Lab in Charge clicks <strong>Close / Make Available</strong>.
+          </span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Equipment</th>
+                <th>Start Time</th>
+                <th>Booked By</th>
+                <th>Booked At</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="advActiveBookingsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- Pending Approvals -->
       <section class="card">
         <div class="card-header">
@@ -4030,7 +4062,7 @@
       if (catEl) catEl.textContent = eqCategory;
 
       const bkStatus = eq.booked
-        ? `<span class="badge badge-rejected">Currently Booked (Since ${esc(eq.booking?.start_time || "—")})</span>`
+        ? `<span class="badge badge-rejected">Not Available (Since ${esc(eq.booking?.start_time || "—")})</span>`
         : `<span class="badge badge-connected">Available for Booking</span>`;
 
       const printerNoticeHtml = (eq.is_3d_printer && eq.student_instruction) ? `
@@ -4088,7 +4120,7 @@
       const eq = (currentState?.equipment_list || []).find(item => item.name === eqName);
       if (role === "student") {
         if (isBooked) {
-          showToast(`"${eqName}" is currently booked until released by the Lab Technician.`, "error");
+          showToast(`"${eqName}" is currently Not Available until the Lab Technician or Lab in Charge makes it available.`, "error");
           return;
         }
         const sel = document.getElementById("stUtility");
@@ -4101,7 +4133,7 @@
       }
       if (role === "technician") {
         if (isBooked) {
-          showToast(`"${eqName}" is booked since ${eq?.booking?.start_time || "—"} by ${eq?.booking?.booked_by_name || "a student"}. Release it under Active Equipment Slot Bookings.`, "info");
+          showToast(`"${eqName}" is Not Available (since ${eq?.booking?.start_time || "—"} by ${eq?.booking?.booked_by_name || "a student"}). Release it under Active Equipment Slot Bookings.`, "info");
           return;
         }
         const reqUtilityEl = document.getElementById("reqUtility");
@@ -4114,8 +4146,8 @@
       }
       showToast(
         isBooked
-          ? `"${eqName}" is booked since ${eq?.booking?.start_time || "—"} by ${eq?.booking?.booked_by_name || "a student"}.`
-          : `"${eqName}" is currently available.`,
+          ? `"${eqName}" is Not Available (since ${eq?.booking?.start_time || "—"} by ${eq?.booking?.booked_by_name || "a student"}). Release it under Active Equipment Slot Bookings.`
+          : `"${eqName}" is currently Available.`,
         "info"
       );
     }
@@ -4223,7 +4255,7 @@
           const cardsHtml = items.map(eq => {
             const isSel = currentVal && currentVal.toLowerCase() === eq.name.toLowerCase();
             const bkLabel = eq.booked
-              ? `Booked (Since ${eq.booking?.start_time || "—"})`
+              ? `Not Available (Since ${eq.booking?.start_time || "—"})`
               : "Available";
             const specKey = eq.spec_id || eq.name;
             return `
@@ -4256,7 +4288,7 @@
           const optsHtml = [
             `<option value="">-- Select Equipment --</option>`,
             ...items.map(eq =>
-              `<option value="${esc(eq.name)}" ${eq.booked ? "disabled" : ""}>${esc(eq.name)}${eq.booked ? ` (Booked since ${esc(eq.booking?.start_time || "")})` : ""}</option>`
+              `<option value="${esc(eq.name)}" ${eq.booked ? "disabled" : ""}>${esc(eq.name)}${eq.booked ? ` (Not Available — since ${esc(eq.booking?.start_time || "")})` : ""}</option>`
             ),
             `<option value="Others">Others (Specify in Remarks)</option>`,
           ].join("");
@@ -4274,7 +4306,7 @@
           const techOptsHtml = [
             `<option value="">-- Select Equipment (Optional) --</option>`,
             ...items.map(eq =>
-              `<option value="${esc(eq.name)}">${esc(eq.name)}${eq.booked ? ` (Booked since ${esc(eq.booking?.start_time || "")})` : ""}</option>`
+              `<option value="${esc(eq.name)}">${esc(eq.name)}${eq.booked ? ` (Not Available — since ${esc(eq.booking?.start_time || "")})` : ""}</option>`
             ),
             `<option value="Others">Others (Specify in Remarks)</option>`,
           ].join("");
@@ -6266,6 +6298,37 @@
         writeLiveCsvToBrowserFolder(false);
       }
 
+      // Active Equipment Slot Bookings (Lab in Charge can also Make Available)
+      const advBookings = st.active_bookings || [];
+      const advBkBadge = document.getElementById("advActiveBookingsBadge");
+      if (advBkBadge) {
+        advBkBadge.textContent = `${advBookings.length} Active Booking(s)`;
+        advBkBadge.className = advBookings.length > 0 ? "badge badge-pending" : "badge badge-connected";
+      }
+      const advBkBody = document.getElementById("advActiveBookingsBody");
+      if (advBkBody) {
+        if (advBookings.length === 0) {
+          setHtmlIfChanged(advBkBody, "adv_bookings", `<tr><td colspan="5" class="empty-state">All lab equipments are currently available for booking.</td></tr>`);
+        } else {
+          setHtmlIfChanged(advBkBody, "adv_bookings", advBookings.map(b => `
+            <tr class="scan-row-active">
+              <td><strong>${esc(b.equipment_name)}</strong></td>
+              <td><span class="badge badge-pending">From ${esc(b.start_time)}</span></td>
+              <td>
+                <strong>${esc(b.booked_by_name)}</strong>
+                <div style="font-size:11.5px;color:var(--muted);">${esc(b.roll_number || b.booked_by_username)}</div>
+              </td>
+              <td style="font-size:12px;color:var(--muted);">${esc(b.booked_at)}</td>
+              <td>
+                <button type="button" class="btn-success btn-sm" onclick="closeEquipmentBooking('${esc(b.booking_id)}')">
+                  Close / Make Available
+                </button>
+              </td>
+            </tr>
+          `).join(""));
+        }
+      }
+
       // Registered Students Table (Admin / Lab Technician Only)
       const regStudents = Array.isArray(st.registered_students) ? st.registered_students : [];
       const regBadge = document.getElementById("techRegisteredStudentsBadge");
@@ -6340,6 +6403,37 @@
       updateCsvPathDisplays(st);
       if (st.csv_info?.cloud_mode && browserCsvDirHandle) {
         writeLiveCsvToBrowserFolder(false);
+      }
+
+      // Active Equipment Slot Bookings (Lab in Charge can also Make Available)
+      const advBookings = st.active_bookings || [];
+      const advBkBadge = document.getElementById("advActiveBookingsBadge");
+      if (advBkBadge) {
+        advBkBadge.textContent = `${advBookings.length} Active Booking(s)`;
+        advBkBadge.className = advBookings.length > 0 ? "badge badge-pending" : "badge badge-connected";
+      }
+      const advBkBody = document.getElementById("advActiveBookingsBody");
+      if (advBkBody) {
+        if (advBookings.length === 0) {
+          setHtmlIfChanged(advBkBody, "adv_bookings", `<tr><td colspan="5" class="empty-state">All lab equipments are currently available for booking.</td></tr>`);
+        } else {
+          setHtmlIfChanged(advBkBody, "adv_bookings", advBookings.map(b => `
+            <tr class="scan-row-active">
+              <td><strong>${esc(b.equipment_name)}</strong></td>
+              <td><span class="badge badge-pending">From ${esc(b.start_time)}</span></td>
+              <td>
+                <strong>${esc(b.booked_by_name)}</strong>
+                <div style="font-size:11.5px;color:var(--muted);">${esc(b.roll_number || b.booked_by_username)}</div>
+              </td>
+              <td style="font-size:12px;color:var(--muted);">${esc(b.booked_at)}</td>
+              <td>
+                <button type="button" class="btn-success btn-sm" onclick="closeEquipmentBooking('${esc(b.booking_id)}')">
+                  Close / Make Available
+                </button>
+              </td>
+            </tr>
+          `).join(""));
+        }
       }
 
       const pending = (st.utility_requests || []).filter(r => r.status === "PENDING");

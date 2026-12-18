@@ -3511,7 +3511,7 @@ class LabDashboardNode:
                 ).fetchone()
                 if existing_bk:
                     raise ValueError(
-                        f"'{utility}' is currently booked (since {existing_bk['start_time']}) and unavailable until the Lab Technician closes the slot."
+                        f"'{utility}' is currently Not Available (booked since {existing_bk['start_time']}) until the Lab Technician or Lab in Charge makes it available."
                     )
 
             conn.execute(
@@ -5293,7 +5293,7 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path == "/api/slots/close":
-                if not self._require_technician_auth(parsed):
+                if not self._require_staff_auth(parsed):
                     return
                 try:
                     closed = node.close_equipment_booking(str(body.get("booking_id", "")))
