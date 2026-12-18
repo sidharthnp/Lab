@@ -3289,6 +3289,9 @@
             <span style="font-size:12px;color:var(--muted);">
               Live list of student accounts registered on the AIR Lab portal.
             </span>
+            <button type="button" class="btn-danger btn-sm" id="deleteSelectedStudentsBtn" onclick="deleteSelectedStudents()" disabled>
+              Delete Selected
+            </button>
             <button type="button" class="btn-success btn-sm" id="exportStudentsCsvBtn" onclick="exportStudentsCsv()">
               Export Students CSV
             </button>
@@ -3298,6 +3301,9 @@
           <table>
             <thead>
               <tr>
+                <th style="width:36px;text-align:center;">
+                  <input type="checkbox" id="selectAllStudentsChk" title="Select all students" aria-label="Select all registered students" onchange="toggleAllStudentSelection(this.checked)" />
+                </th>
                 <th>Full Name</th>
                 <th>Amrita Email</th>
                 <th>Roll No.</th>
@@ -4980,7 +4986,7 @@
       return "\uFEFF" + lines.join("\r\n") + "\r\n";
     }
 
-    async function mergeAndWriteCsvFile(dirHandle, filename, serverCsvText, keyColumn, caseInsensitiveKey = false) {
+    async function mergeAndWriteCsvFile(dirHandle, filename, serverCsvText, keyColumn, caseInsensitiveKey = false, excludeKeys = null) {
       const serverParsed = parseCsvRows(serverCsvText);
       if (!serverParsed.headers.length) return false;
 
@@ -4991,8 +4997,14 @@
         existingParsed = parseCsvRows(await existingFile.text());
       } catch (_) {}
 
-      // Never wipe an existing populated CSV if server restarted empty
-      if (serverParsed.rows.length === 0 && existingParsed.rows.length > 0) {
+      const excludedSet = new Set(
+        Array.isArray(excludeKeys)
+          ? excludeKeys.map(k => (caseInsensitiveKey ? String(k || "").trim().toLowerCase() : String(k || "").trim())).filter(Boolean)
+          : []
+      );
+
+      // Never wipe an existing populated CSV if server restarted empty (unless explicit deletions apply)
+      if (serverParsed.rows.length === 0 && existingParsed.rows.length > 0 && excludedSet.size === 0) {
         return { keptExisting: true, missingOnServer: existingParsed.rows };
       }
 
@@ -5004,20 +5016,20 @@
       const serverKeys = new Set(serverParsed.rows.map(normKey).filter(Boolean));
       const missingOnServer = existingParsed.rows.filter(r => {
         const k = normKey(r);
-        return k && !serverKeys.has(k);
+        return k && !serverKeys.has(k) && !excludedSet.has(k);
       });
 
       const mergedMap = new Map();
       for (const r of existingParsed.rows) {
         const k = normKey(r);
-        if (k) mergedMap.set(k, r);
+        if (k && !excludedSet.has(k)) mergedMap.set(k, r);
       }
       for (const r of serverParsed.rows) {
         const k = normKey(r);
-        if (k) mergedMap.set(k, r);
+        if (k && !excludedSet.has(k)) mergedMap.set(k, r);
       }
 
-      const finalRows = mergedMap.size > 0 ? Array.from(mergedMap.values()) : serverParsed.rows;
+      const finalRows = Array.from(mergedMap.values());
       const finalCsv = serializeCsvRows(serverParsed.headers, finalRows);
       const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
       const writable = await fileHandle.createWritable();
@@ -5068,7 +5080,8 @@
               "registered_students.csv",
               stuCsvText,
               "Amrita Email",
-              true
+              true,
+              Array.isArray(st?.deleted_student_emails) ? st.deleted_student_emails : []
             );
           }
         } catch (_) {}
@@ -5458,6 +5471,73 @@
         setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
       } catch (err) {
         showToast(err.message || "Unable to export CSV.", "error");
+      }
+    }
+
+    const selectedStudentEmails = new Set();
+
+    function updateDeleteStudentsButton() {
+      const btn = document.getElementById("deleteSelectedStudentsBtn");
+      const allChk = document.getElementById("selectAllStudentsChk");
+      const total = Array.isArray(currentState?.registered_students) ? currentState.registered_students.length : 0;
+      const count = selectedStudentEmails.size;
+      if (btn) {
+        btn.disabled = count === 0;
+        btn.textContent = count > 0 ? `Delete Selected (${count})` : "Delete Selected";
+      }
+      if (allChk) {
+        allChk.checked = total > 0 && count === total;
+        allChk.indeterminate = count > 0 && count < total;
+      }
+    }
+
+    function toggleStudentSelection(email, checked) {
+      const norm = String(email || "").trim().toLowerCase();
+      if (!norm) return;
+      if (checked) selectedStudentEmails.add(norm);
+      else selectedStudentEmails.delete(norm);
+      updateDeleteStudentsButton();
+    }
+
+    function toggleAllStudentSelection(checked) {
+      const regStudents = Array.isArray(currentState?.registered_students) ? currentState.registered_students : [];
+      selectedStudentEmails.clear();
+      if (checked) {
+        for (const s of regStudents) {
+          const norm = String(s.username || "").trim().toLowerCase();
+          if (norm) selectedStudentEmails.add(norm);
+        }
+      }
+      document.querySelectorAll("#techRegisteredStudentsBody input.stu-select-chk").forEach(el => {
+        el.checked = checked;
+      });
+      updateDeleteStudentsButton();
+    }
+
+    async function deleteSelectedStudents() {
+      const emails = Array.from(selectedStudentEmails);
+      if (emails.length === 0) return;
+      const msg = emails.length === 1
+        ? `Remove registered student "${emails[0]}"?\n\nThey will be removed from the registered list and CSV, and can re-register anytime using the registration link.`
+        : `Remove ${emails.length} selected registered students?\n\nThey will be removed from the registered list and CSV, and can re-register anytime using the registration link.`;
+      if (!confirm(msg)) return;
+      const btn = document.getElementById("deleteSelectedStudentsBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Deleting...";
+      }
+      try {
+        const res = await apiCall("/api/students/delete", "POST", { emails });
+        selectedStudentEmails.clear();
+        if (res.state) {
+          currentState = res.state;
+          renderState(res.state);
+        }
+        await writeLiveCsvToBrowserFolder(true);
+        showToast(`Removed ${res.deleted_count || emails.length} registered student(s). They can re-register anytime.`, "success");
+      } catch (err) {
+        showToast(err.message || "Failed to delete selected student(s).", "error");
+        updateDeleteStudentsButton();
       }
     }
 
@@ -6334,6 +6414,10 @@
 
       // Registered Students Table (Admin / Lab Technician Only)
       const regStudents = Array.isArray(st.registered_students) ? st.registered_students : [];
+      const currentEmails = new Set(regStudents.map(s => String(s.username || "").trim().toLowerCase()).filter(Boolean));
+      for (const sel of Array.from(selectedStudentEmails)) {
+        if (!currentEmails.has(sel)) selectedStudentEmails.delete(sel);
+      }
       const regBadge = document.getElementById("techRegisteredStudentsBadge");
       if (regBadge) {
         regBadge.textContent = `${regStudents.length} Registered`;
@@ -6341,11 +6425,13 @@
       const regBody = document.getElementById("techRegisteredStudentsBody");
       if (regBody) {
         if (regStudents.length === 0) {
-          setHtmlIfChanged(regBody, "tech_reg_students", `<tr><td colspan="8" class="empty-state">No registered students found yet.</td></tr>`);
+          setHtmlIfChanged(regBody, "tech_reg_students", `<tr><td colspan="9" class="empty-state">No registered students found yet.</td></tr>`);
         } else {
           setHtmlIfChanged(regBody, "tech_reg_students", regStudents.map(s => {
             const statusText = s.account_status || "Active";
             const isActive = statusText.toLowerCase() === "active";
+            const emailNorm = String(s.username || "").trim().toLowerCase();
+            const isChecked = selectedStudentEmails.has(emailNorm) ? "checked" : "";
             const pwdDisplay = s.password_plain
               ? `<code style="font-family:Consolas,monospace;font-size:12px;background:#f8fafc;padding:2px 6px;border-radius:4px;border:1px solid #e2e8f0;">${esc(s.password_plain)}</code>`
               : `<span style="color:var(--muted);">—</span>`;
@@ -6359,6 +6445,9 @@
               : `<span style="color:var(--muted);">—</span>`;
             return `
               <tr>
+                <td style="text-align:center;">
+                  <input type="checkbox" class="stu-select-chk" data-email="${esc(emailNorm)}" ${isChecked} onchange="toggleStudentSelection('${esc(emailNorm)}', this.checked)" aria-label="Select ${esc(s.full_name || emailNorm)}" />
+                </td>
                 <td><strong>${esc(s.full_name || "—")}</strong></td>
                 <td style="word-break:break-all;">${esc(s.username || "—")}</td>
                 <td>${esc(s.roll_number || "—")}</td>
@@ -6371,6 +6460,7 @@
             `;
           }).join(""));
         }
+        updateDeleteStudentsButton();
       }
 
       const tbody = document.getElementById("techRequestsBody");

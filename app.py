@@ -1771,6 +1771,7 @@ class LabDashboardNode:
             "mobile_number": mobile_number[:25],
             "in_time": in_time[:20],
         }
+        self._remove_deleted_student_email(raw_email)
         self.write_students_csv()
         token = secrets.token_hex(24)
         with self.lock:
@@ -4047,9 +4048,71 @@ class LabDashboardNode:
             )
         return out
 
+    def _get_deleted_student_emails(self) -> list[str]:
+        raw = self._get_setting("deleted_student_emails") or "[]"
+        try:
+            items = json.loads(raw) if raw else []
+        except Exception:
+            items = []
+        if not isinstance(items, list):
+            return []
+        return sorted({str(e).strip().lower() for e in items if str(e).strip()})
+
+    def _add_deleted_student_emails(self, emails: list[str]) -> list[str]:
+        existing = set(self._get_deleted_student_emails())
+        for e in emails:
+            norm = str(e or "").strip().lower()
+            if norm:
+                existing.add(norm)
+        updated = sorted(existing)
+        self._set_setting("deleted_student_emails", json.dumps(updated))
+        return updated
+
+    def _remove_deleted_student_email(self, email: str) -> None:
+        norm = str(email or "").strip().lower()
+        if not norm:
+            return
+        existing = set(self._get_deleted_student_emails())
+        if norm in existing:
+            existing.discard(norm)
+            self._set_setting("deleted_student_emails", json.dumps(sorted(existing)))
+
+    def delete_registered_students(self, emails: list[str]) -> dict[str, Any]:
+        cleaned = sorted({str(e or "").strip().lower() for e in (emails or []) if str(e or "").strip()})
+        if not cleaned:
+            raise ValueError("Please select at least one registered student to delete.")
+
+        deleted: list[str] = []
+        with self._db() as conn:
+            for email in cleaned:
+                cur = conn.execute(
+                    "DELETE FROM users WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                    (email,),
+                )
+                if int(cur.rowcount or 0) > 0:
+                    deleted.append(email)
+                    conn.execute("DELETE FROM password_reset_otps WHERE LOWER(email) = LOWER(?)", (email,))
+
+        if not deleted:
+            raise ValueError("No matching registered student accounts were found to delete.")
+
+        deleted_set = set(deleted)
+        with self.lock:
+            stale_tokens = [
+                t for t, info in self.sessions.items()
+                if str(info.get("role", "")) == "student" and str(info.get("username", "")).strip().lower() in deleted_set
+            ]
+            for t in stale_tokens:
+                self.sessions.pop(t, None)
+
+        self._add_deleted_student_emails(deleted)
+        self.write_students_csv()
+        return {"deleted_count": len(deleted), "deleted_emails": deleted}
+
     def write_students_csv(self) -> Path:
         rows = self._student_csv_dicts()
-        self.csv_manager.merge_registered_students(rows)
+        deleted_set = set(self._get_deleted_student_emails())
+        self.csv_manager.merge_registered_students(rows, exclude_keys=deleted_set or None)
         return self.csv_manager.students_csv_path
 
     def _recover_from_permanent_csvs(self) -> dict[str, int]:
@@ -4170,6 +4233,7 @@ class LabDashboardNode:
             "requests": requests,
             "pending_request_codes": [str(r["request_code"]) for r in pending_req_rows],
             "pending_student_emails": [str(r["username"]).lower() for r in pending_stu_rows],
+            "deleted_student_emails": self._get_deleted_student_emails(),
         }
 
     def acknowledge_sync(self, request_codes: list[str], student_emails: list[str]) -> dict[str, int]:
@@ -4196,8 +4260,14 @@ class LabDashboardNode:
         return {"acked_requests": req_count, "acked_students": stu_count}
 
     def push_recovery_from_csv_payload(self, students: list[dict[str, Any]], requests: list[dict[str, Any]]) -> dict[str, int]:
+        deleted_set = set(self._get_deleted_student_emails())
         if students:
-            self.csv_manager.merge_registered_students(students)
+            filtered_students = [
+                s for s in students
+                if str(s.get("Amrita Email", "") or "").strip().lower() not in deleted_set
+            ]
+            if filtered_students or deleted_set:
+                self.csv_manager.merge_registered_students(filtered_students, exclude_keys=deleted_set or None)
         if requests:
             self.csv_manager.merge_approved_requests(requests)
         return self._recover_from_permanent_csvs()
@@ -4586,6 +4656,7 @@ class LabDashboardNode:
         }
         if session_user and active_role in ("technician", "advisor"):
             state_payload["pending_password_resets"] = self.list_pending_password_resets()
+            state_payload["deleted_student_emails"] = self._get_deleted_student_emails()
         if session_user and active_role == "technician":
             state_payload["registered_students"] = self.list_registered_students()
         return state_payload
@@ -5200,6 +5271,22 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
             if path == "/api/logout":
                 node.logout(tok)
                 self._send_json(HTTPStatus.OK, {"ok": True})
+                return
+
+            if path == "/api/students/delete":
+                if not self._require_technician_auth(parsed):
+                    return
+                try:
+                    raw_emails = body.get("emails")
+                    if not isinstance(raw_emails, list):
+                        raw_emails = [body.get("email")] if body.get("email") else []
+                    res = node.delete_registered_students([str(e) for e in raw_emails])
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"ok": True, **res, "state": node.get_dashboard_state(token=tok)},
+                    )
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
                 return
 
             if path == "/api/auth/reset-password":

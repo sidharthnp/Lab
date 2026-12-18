@@ -296,7 +296,11 @@ class CsvDataManager:
             exclude_keys=exclude_keys,
         )
 
-    def merge_registered_students(self, rows: list[dict[str, Any]]) -> list[dict[str, str]]:
+    def merge_registered_students(
+        self,
+        rows: list[dict[str, Any]],
+        exclude_keys: set[str] | None = None,
+    ) -> list[dict[str, str]]:
         return self.merge_and_write_records(
             self.students_csv_path,
             expected_columns=STUDENT_CSV_COLUMNS,
@@ -305,6 +309,7 @@ class CsvDataManager:
             case_insensitive=True,
             preserve_non_empty_cols=("Registered Date", "Full Name", "Roll Number"),
             allow_empty_write=False,
+            exclude_keys=exclude_keys,
         )
 
     def append_or_update_approved_request(self, row: dict[str, Any]) -> list[dict[str, str]]:

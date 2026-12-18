@@ -170,6 +170,7 @@ class LocalCsvSyncAgent:
             remote_requests = list(pull_res.get("requests") or [])
             pending_req_codes = set(pull_res.get("pending_request_codes") or [])
             pending_stu_emails = {str(e).strip().lower() for e in (pull_res.get("pending_student_emails") or [])}
+            deleted_stu_emails = {str(e).strip().lower() for e in (pull_res.get("deleted_student_emails") or []) if str(e).strip()}
 
             # If Primary PC has historical records that the online server lacks (e.g. after Render restart),
             # push local CSV records back to the online server once per server boot.
@@ -180,7 +181,12 @@ class LocalCsvSyncAgent:
                 remote_stu_emails = {str(s.get("Amrita Email", "")).strip().lower() for s in remote_students}
 
                 missing_reqs = [r for r in local_reqs if r.get("request_code", "").strip() and r.get("request_code", "").strip() not in remote_req_codes]
-                missing_stus = [s for s in local_stus if s.get("Amrita Email", "").strip().lower() and s.get("Amrita Email", "").strip().lower() not in remote_stu_emails]
+                missing_stus = [
+                    s for s in local_stus
+                    if s.get("Amrita Email", "").strip().lower()
+                    and s.get("Amrita Email", "").strip().lower() not in remote_stu_emails
+                    and s.get("Amrita Email", "").strip().lower() not in deleted_stu_emails
+                ]
 
                 if missing_reqs or missing_stus:
                     p_code, p_res = self._http_json(
@@ -204,8 +210,8 @@ class LocalCsvSyncAgent:
                         for r in remote_requests
                         if str(r.get("request_code", "")).strip() in pending_req_codes
                     ]
-                if remote_students:
-                    self.csv_manager.merge_registered_students(remote_students)
+                if remote_students or deleted_stu_emails:
+                    self.csv_manager.merge_registered_students(remote_students, exclude_keys=deleted_stu_emails or None)
                     written_stu_emails = [
                         str(s.get("Amrita Email", "")).strip().lower()
                         for s in remote_students
