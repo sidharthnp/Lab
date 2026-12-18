@@ -1710,19 +1710,23 @@ class LabDashboardNode:
             raise ValueError("Full Name is required.")
         if not roll_number:
             raise ValueError("Roll Number is required.")
+        if any(ch.islower() for ch in roll_number):
+            raise ValueError("Roll Number must be in UPPERCASE only (no lowercase letters allowed).")
         if not AMRITA_EMAIL_RE.fullmatch(raw_email):
             raise ValueError(
                 "Please register using your Amrita email (@cb.students.amrita.edu or @cb.amrita.edu)."
             )
         if len(password) < 4:
             raise ValueError("Password must be at least 4 characters long.")
+        if any(ch.islower() for ch in password):
+            raise ValueError("No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.")
         if password != confirm_password:
             raise ValueError("Password and Confirm Password do not match.")
-        if recovery_pin and len(recovery_pin) < 4:
-            raise ValueError("Recovery PIN must be at least 4 characters long.")
+        if not recovery_pin or len(recovery_pin) < 4:
+            raise ValueError("Recovery Key / PIN is mandatory and must be at least 4 characters long.")
 
         salt_hex, hash_hex = _hash_password(password)
-        recovery_pin_hash = _hash_recovery_pin(recovery_pin) if recovery_pin else ""
+        recovery_pin_hash = _hash_recovery_pin(recovery_pin)
         created_at = now_str()
         with self._db() as conn:
             existing = conn.execute(
@@ -1828,6 +1832,8 @@ class LabDashboardNode:
             raise ValueError("Current password is required.")
         if not new_password or len(new_password) < 4:
             raise ValueError("New password must be at least 4 characters long.")
+        if session_user.get("role") == "student" and any(ch.islower() for ch in new_password):
+            raise ValueError("No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.")
         if new_password != confirm_password:
             raise ValueError("New password and confirm password do not match.")
 
@@ -2078,9 +2084,11 @@ class LabDashboardNode:
                 "Please enter your registered Amrita email (@cb.students.amrita.edu or @cb.amrita.edu)."
             )
         if not pin:
-            raise ValueError("Please enter your Recovery PIN.")
+            raise ValueError("Please enter your Recovery Key / PIN.")
         if not new_password or len(new_password) < 4:
             raise ValueError("New password must be at least 4 characters long.")
+        if any(ch.islower() for ch in new_password):
+            raise ValueError("No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.")
         if new_password != confirm_password:
             raise ValueError("New password and confirm password do not match.")
 
@@ -2153,17 +2161,21 @@ class LabDashboardNode:
             raise ValueError("Please enter a valid 6-digit numeric OTP.")
         if not new_password or len(new_password) < 4:
             raise ValueError("New password must be at least 4 characters long.")
+        if any(ch.islower() for ch in new_password):
+            raise ValueError("No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.")
         if new_password != confirm_password:
             raise ValueError("New password and confirm password do not match.")
 
         err_msg: str | None = None
         with self._db() as conn:
             user_row = conn.execute(
-                "SELECT username FROM users WHERE LOWER(username) = LOWER(?) AND role = 'student'",
+                "SELECT username, recovery_pin_hash FROM users WHERE LOWER(username) = LOWER(?) AND role = 'student'",
                 (email,),
             ).fetchone()
             if not user_row:
                 err_msg = "No registered student account found for this Amrita email."
+            elif not str(user_row["recovery_pin_hash"] or "").strip():
+                err_msg = "Password reset requires a registered Recovery Key / PIN on your account."
             else:
                 otp_row = conn.execute(
                     "SELECT otp_hash, expires_at, attempts FROM password_reset_otps WHERE email = ?",
@@ -3464,6 +3476,8 @@ class LabDashboardNode:
             missing.append("Remarks (specify equipment for Others)")
         if missing:
             raise ValueError(f"Mandatory fields missing: {', '.join(missing)}.")
+        if any(ch.islower() for ch in roll_number):
+            raise ValueError("Roll Number must be in UPPERCASE only (no lowercase letters allowed).")
 
         if start_time and start_time not in START_TIME_OPTIONS:
             raise ValueError(f"Invalid Start Time '{start_time}'. Choose an hourly start time from 1 AM to 8 PM.")

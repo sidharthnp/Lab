@@ -2510,13 +2510,13 @@
               <input type="text" id="regEmail" autocomplete="username" placeholder="e.g. cb.en.u4eee23042@cb.students.amrita.edu" required />
             </div>
             <div class="form-group">
-              <label for="regRollNumber">Roll Number <span class="req">*</span></label>
-              <input type="text" id="regRollNumber" placeholder="e.g. CB.EN.U4EEE23042" maxlength="40" required />
+              <label for="regRollNumber">Roll Number <span class="req">*</span> <span class="opt">(UPPERCASE only)</span></label>
+              <input type="text" id="regRollNumber" placeholder="e.g. CB.EN.U4EEE23042" maxlength="40" style="text-transform:uppercase;" oninput="this.value = this.value.toUpperCase()" required />
             </div>
             <div class="form-row-2">
               <div class="form-group">
-                <label for="regPassword">Set Password <span class="req">*</span></label>
-                <input type="password" id="regPassword" autocomplete="new-password" minlength="4" placeholder="Min 4 chars" required />
+                <label for="regPassword">Set Password <span class="req">*</span> <span class="opt">(No lowercase)</span></label>
+                <input type="password" id="regPassword" autocomplete="new-password" minlength="4" placeholder="UPPERCASE / digits only" required />
               </div>
               <div class="form-group">
                 <label for="regConfirm">Confirm Password <span class="req">*</span></label>
@@ -2524,8 +2524,8 @@
               </div>
             </div>
             <div class="form-group">
-              <label for="regRecoveryPin">Self-Service Recovery PIN <span class="req">*</span> <span class="opt">(4-20 chars)</span></label>
-              <input type="text" id="regRecoveryPin" autocomplete="off" data-lpignore="true" data-1p-ignore="true" minlength="4" maxlength="20" placeholder="e.g. 4829 (for instant password reset)" required />
+              <label for="regRecoveryPin">Recovery Key / PIN <span class="req">*</span> <span class="opt">(Mandatory for password reset, 4-20 chars)</span></label>
+              <input type="text" id="regRecoveryPin" autocomplete="off" data-lpignore="true" data-1p-ignore="true" minlength="4" maxlength="20" placeholder="e.g. 4829 (mandatory for password reset)" required />
             </div>
             <button type="submit" class="btn-success btn-full" id="registerBtn" style="border-radius:999px;padding:12px 18px;">Register New User</button>
           </form>
@@ -2994,7 +2994,7 @@
               </div>
               <div class="form-group">
                 <label for="stRollNumber">Roll Number <span class="req">*</span></label>
-                <input type="text" id="stRollNumber" required />
+                <input type="text" id="stRollNumber" style="text-transform:uppercase;" oninput="this.value = this.value.toUpperCase()" required />
               </div>
             </div>
 
@@ -3157,7 +3157,7 @@
           <div class="form-row-2">
             <div class="form-group">
               <label for="reqRollNumber">Roll Number <span class="req">*</span></label>
-              <input type="text" id="reqRollNumber" placeholder="e.g. 24MT1042" required />
+              <input type="text" id="reqRollNumber" placeholder="e.g. 24MT1042" style="text-transform:uppercase;" oninput="this.value = this.value.toUpperCase()" required />
             </div>
             <div class="form-group">
               <label for="reqMobileNumber">Mobile Number <span class="req">*</span></label>
@@ -3875,16 +3875,24 @@
       e.preventDefault();
       const errEl = document.getElementById("loginError");
       errEl.classList.add("hidden");
-      const roll_number = (document.getElementById("regRollNumber").value || "").trim();
+      const roll_number = (document.getElementById("regRollNumber").value || "").trim().toUpperCase();
+      document.getElementById("regRollNumber").value = roll_number;
       if (!roll_number) {
         errEl.textContent = "Roll Number is required.";
         errEl.classList.remove("hidden");
         document.getElementById("regRollNumber")?.focus();
         return;
       }
+      const regPwd = document.getElementById("regPassword").value || "";
+      if (/[a-z]/.test(regPwd)) {
+        errEl.textContent = "No lowercase password is allowed. Use UPPERCASE letters, digits, or symbols only.";
+        errEl.classList.remove("hidden");
+        document.getElementById("regPassword")?.focus();
+        return;
+      }
       const recovery_pin = (document.getElementById("regRecoveryPin").value || "").trim();
       if (recovery_pin.length < 4) {
-        errEl.textContent = "Self-Service Recovery PIN must be at least 4 characters.";
+        errEl.textContent = "Recovery Key / PIN is mandatory and must be at least 4 characters.";
         errEl.classList.remove("hidden");
         document.getElementById("regRecoveryPin")?.focus();
         return;
