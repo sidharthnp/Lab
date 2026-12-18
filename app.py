@@ -3562,6 +3562,12 @@ class LabDashboardNode:
                 record,
             )
 
+            if is_student and record.get("submitted_by") and mobile_number:
+                conn.execute(
+                    "UPDATE users SET mobile_number = ?, local_csv_synced = 0 WHERE LOWER(username) = LOWER(?) AND role = 'student' AND (mobile_number = '' OR mobile_number IS NULL)",
+                    (mobile_number[:25], str(record["submitted_by"])),
+                )
+
             if should_book_equipment:
                 booking_id = f"BK-{now_dt().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2).upper()}"
                 conn.execute(
@@ -3587,6 +3593,8 @@ class LabDashboardNode:
         # Auto-save local CSV when Admin/Lab Technician creates/saves a request (status == PENDING)
         if not is_student:
             self.write_approved_csv()
+        else:
+            self.write_students_csv()
 
         # Push immediately to connected Lab in Charge PC ONLY if already past first-level approval (status == PENDING)
         if not is_student and peer and self.role == "technician":
