@@ -1230,14 +1230,18 @@ class LabDashboardNode:
                     custom_dir = Path(saved_csv_dir).expanduser().resolve()
                     custom_dir.mkdir(parents=True, exist_ok=True)
                     self.csv_path = custom_dir / "approved_utility_requests.csv"
+                    if (custom_dir / "equipment_bookings.json").exists():
+                        self._recover_from_permanent_csvs()
                 except Exception:
                     pass
 
-        # Keep local CSV synced on startup on both Lab Technician and Lab in Charge PCs
+        # Keep local CSV and equipment bookings JSON synced on startup on both Lab Technician and Lab in Charge PCs
         if self._has_approved_requests():
             self.write_approved_csv()
         if self.list_registered_students():
             self.write_students_csv()
+        if self.list_all_bookings():
+            self.write_bookings_json()
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -1461,6 +1465,51 @@ class LabDashboardNode:
                 "SELECT * FROM equipment_bookings WHERE status = 'BOOKED' ORDER BY booked_at DESC"
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def list_all_bookings(self) -> list[dict[str, Any]]:
+        with self._db() as conn:
+            rows = conn.execute(
+                "SELECT * FROM equipment_bookings ORDER BY booked_at DESC"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def _ensure_booking_for_request(self, conn: sqlite3.Connection, rec: dict[str, Any] | sqlite3.Row) -> None:
+        utility = str(rec["utility"] or "").strip() if rec is not None else ""
+        req_code = str(rec["request_code"] or "").strip() if rec is not None else ""
+        if not req_code or not utility or utility.lower() == "others":
+            return
+        existing = conn.execute(
+            "SELECT 1 FROM equipment_bookings WHERE request_code = ? LIMIT 1",
+            (req_code,),
+        ).fetchone()
+        if existing is not None:
+            return
+        created_at = str(rec["created_at"] or "") or now_str()
+        slot_date = created_at[:10] if len(created_at) >= 10 else now_dt().strftime("%Y-%m-%d")
+        start_time = str(rec["start_time"] or "").strip() or str(rec["schedule_when"] or "").strip() or "All Day"
+        booked_by_user = str(rec["submitted_by"] or "").strip() or "technician"
+        person_name = str(rec["person_name"] or "").strip()
+        roll_number = str(rec["roll_number"] or "").strip()
+        booking_id = f"BK-{now_dt().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2).upper()}"
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO equipment_bookings (
+                booking_id, equipment_name, slot_date, start_time,
+                booked_by_username, booked_by_name, roll_number, request_code, status, booked_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'BOOKED', ?)
+            """,
+            (
+                booking_id,
+                utility,
+                slot_date,
+                start_time,
+                booked_by_user,
+                person_name,
+                roll_number,
+                req_code,
+                created_at,
+            ),
+        )
 
     def _resolve_equipment_specs_path(self) -> Path | None:
         candidates = [
@@ -1698,6 +1747,7 @@ class LabDashboardNode:
                     (bid,),
                 ).fetchone()
             )
+        self.write_bookings_json()
         return updated
 
     # ------------------------------------------------------------------
@@ -3595,6 +3645,8 @@ class LabDashboardNode:
             self.write_approved_csv()
         else:
             self.write_students_csv()
+        if should_book_equipment:
+            self.write_bookings_json()
 
         # Push immediately to connected Lab in Charge PC ONLY if already past first-level approval (status == PENDING)
         if not is_student and peer and self.role == "technician":
@@ -3633,6 +3685,8 @@ class LabDashboardNode:
             raise ValueError("request_code is required.")
         tech_note_input = str(technician_note or note or "").strip()[:500]
 
+        rejected_rec: dict[str, Any] | None = None
+        updated: dict[str, Any] | None = None
         with self._db() as conn:
             row = conn.execute(
                 "SELECT * FROM utility_requests WHERE request_code = ?",
@@ -3662,39 +3716,45 @@ class LabDashboardNode:
                 rejected_rec = dict(
                     conn.execute("SELECT * FROM utility_requests WHERE request_code = ?", (code_clean,)).fetchone()
                 )
-                self.write_approved_csv()
-                return rejected_rec
+            else:
+                fil_type = str(filament_type or "").strip()[:120]
+                fil_weight = str(filament_weight or "").strip()[:80]
+                est_time = str(estimated_print_time or "").strip()[:80]
+                if _is_3d_printer_utility(str(row["utility"] or "")):
+                    if not fil_type or not fil_weight or not est_time:
+                        raise ValueError(
+                            "For 3D Printer requests, Filament Type, Filament Weight, and Estimated Printing Time are mandatory."
+                        )
 
-            fil_type = str(filament_type or "").strip()[:120]
-            fil_weight = str(filament_weight or "").strip()[:80]
-            est_time = str(estimated_print_time or "").strip()[:80]
-            if _is_3d_printer_utility(str(row["utility"] or "")):
-                if not fil_type or not fil_weight or not est_time:
-                    raise ValueError(
-                        "For 3D Printer requests, Filament Type, Filament Weight, and Estimated Printing Time are mandatory."
-                    )
+                # First-level approval: promote PENDING_TECH -> PENDING so it forwards to Lab in Charge
+                tech_approved_at = now_str()
+                conn.execute(
+                    """
+                    UPDATE utility_requests
+                    SET status = 'PENDING',
+                        technician_note = ?,
+                        filament_type = ?,
+                        filament_weight = ?,
+                        estimated_print_time = ?,
+                        decided_at = ?,
+                        synced_to_peer = 0
+                    WHERE request_code = ?
+                    """,
+                    (tech_note_input, fil_type, fil_weight, est_time, tech_approved_at, code_clean),
+                )
+                updated = dict(
+                    conn.execute("SELECT * FROM utility_requests WHERE request_code = ?", (code_clean,)).fetchone()
+                )
+                self._ensure_booking_for_request(conn, updated)
 
-            # First-level approval: promote PENDING_TECH -> PENDING so it forwards to Lab in Charge
-            tech_approved_at = now_str()
-            conn.execute(
-                """
-                UPDATE utility_requests
-                SET status = 'PENDING',
-                    technician_note = ?,
-                    filament_type = ?,
-                    filament_weight = ?,
-                    estimated_print_time = ?,
-                    decided_at = ?,
-                    synced_to_peer = 0
-                WHERE request_code = ?
-                """,
-                (tech_note_input, fil_type, fil_weight, est_time, tech_approved_at, code_clean),
-            )
-            updated = dict(
-                conn.execute("SELECT * FROM utility_requests WHERE request_code = ?", (code_clean,)).fetchone()
-            )
+        if rejected_rec is not None:
+            self.write_approved_csv()
+            self.write_bookings_json()
+            return rejected_rec
 
+        assert updated is not None
         self.write_approved_csv()
+        self.write_bookings_json()
 
         with self.lock:
             peer = dict(self.connected_peer) if self.connected_peer else None
@@ -3809,11 +3869,19 @@ class LabDashboardNode:
                     "SELECT * FROM utility_requests WHERE request_code = ?", (request_code,)
                 ).fetchone()
             )
+            if decision_upper == "APPROVED":
+                self._ensure_booking_for_request(conn, updated)
+            elif decision_upper == "REJECTED":
+                conn.execute(
+                    "UPDATE equipment_bookings SET status = 'CLOSED', closed_at = ? WHERE request_code = ? AND status = 'BOOKED'",
+                    (decided_at, request_code),
+                )
 
         with self.lock:
             peer = dict(self.connected_peer) if self.connected_peer else None
 
         self.write_approved_csv()
+        self.write_bookings_json()
 
         if peer:
             pushed = self._push_decision_to_peer(updated, peer)
@@ -4123,15 +4191,39 @@ class LabDashboardNode:
         self.csv_manager.merge_registered_students(rows, exclude_keys=deleted_set or None)
         return self.csv_manager.students_csv_path
 
+    def write_bookings_json(self) -> Path:
+        rows = self.list_all_bookings()
+        custom_json = self.csv_path.parent / "equipment_bookings.json"
+        same_path = custom_json.resolve() == self.csv_manager.bookings_json_path.resolve()
+        merged_rows = self.csv_manager.merge_equipment_bookings(
+            rows,
+            extra_read_path=None if same_path else custom_json,
+        )
+        json_bytes = self.csv_manager.serialize_bookings(merged_rows)
+        with self.csv_lock:
+            if not same_path:
+                if custom_json.exists() and not merged_rows:
+                    return custom_json
+                custom_json.parent.mkdir(parents=True, exist_ok=True)
+                tmp_path = custom_json.with_suffix(".json.tmp")
+                tmp_path.write_bytes(json_bytes)
+                tmp_path.replace(custom_json)
+        return custom_json
+
     def _recover_from_permanent_csvs(self) -> dict[str, int]:
-        """Restore historical students and requests from permanent CSVs into SQLite on startup."""
+        """Restore historical students, requests, and equipment bookings from permanent files into SQLite on startup."""
         students = self.csv_manager.read_registered_students()
         requests = self.csv_manager.read_approved_requests()
+        custom_json = self.csv_path.parent / "equipment_bookings.json"
+        if custom_json.exists() and custom_json.resolve() != self.csv_manager.bookings_json_path.resolve():
+            self.csv_manager.merge_equipment_bookings([], extra_read_path=custom_json)
+        bookings = self.csv_manager.read_equipment_bookings()
         recovered_students = 0
         recovered_requests = 0
+        recovered_bookings = 0
 
-        if not students and not requests:
-            return {"recovered_students": 0, "recovered_requests": 0}
+        if not students and not requests and not bookings:
+            return {"recovered_students": 0, "recovered_requests": 0, "recovered_bookings": 0}
 
         with self._db() as conn:
             for s in students:
@@ -4221,11 +4313,58 @@ class LabDashboardNode:
                 )
                 recovered_requests += 1
 
-        return {"recovered_students": recovered_students, "recovered_requests": recovered_requests}
+            for b in bookings:
+                bid = str(b.get("booking_id", "") or "").strip()
+                if not bid:
+                    continue
+                status_val = str(b.get("status", "BOOKED") or "BOOKED").strip().upper()
+                norm_status = "CLOSED" if status_val == "CLOSED" else "BOOKED"
+                closed_at_val = str(b.get("closed_at", "") or "")
+                existing_bk = conn.execute(
+                    "SELECT status FROM equipment_bookings WHERE booking_id = ?",
+                    (bid,),
+                ).fetchone()
+                if existing_bk is None:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO equipment_bookings (
+                            booking_id, equipment_name, slot_date, start_time,
+                            booked_by_username, booked_by_name, roll_number, request_code,
+                            status, booked_at, closed_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            bid,
+                            str(b.get("equipment_name", "") or ""),
+                            str(b.get("slot_date", "") or ""),
+                            str(b.get("start_time", "") or ""),
+                            str(b.get("booked_by_username", "") or ""),
+                            str(b.get("booked_by_name", "") or ""),
+                            str(b.get("roll_number", "") or ""),
+                            str(b.get("request_code", "") or ""),
+                            norm_status,
+                            str(b.get("booked_at", "") or now_str()),
+                            closed_at_val,
+                        ),
+                    )
+                    recovered_bookings += 1
+                elif str(existing_bk["status"] or "").upper() == "BOOKED" and norm_status == "CLOSED":
+                    conn.execute(
+                        "UPDATE equipment_bookings SET status = 'CLOSED', closed_at = ? WHERE booking_id = ?",
+                        (closed_at_val or now_str(), bid),
+                    )
+                    recovered_bookings += 1
+
+        return {
+            "recovered_students": recovered_students,
+            "recovered_requests": recovered_requests,
+            "recovered_bookings": recovered_bookings,
+        }
 
     def build_sync_pull_payload(self) -> dict[str, Any]:
         students = self._student_csv_dicts()
         requests = self._approved_request_dicts()
+        bookings = self.list_all_bookings()
         with self._db() as conn:
             pending_req_rows = conn.execute(
                 "SELECT request_code FROM utility_requests WHERE status IN ('PENDING', 'APPROVED') AND local_csv_synced = 0"
@@ -4239,6 +4378,7 @@ class LabDashboardNode:
             "durable_queue_configured": bool(self._pg_store is not None),
             "students": students,
             "requests": requests,
+            "bookings": bookings,
             "pending_request_codes": [str(r["request_code"]) for r in pending_req_rows],
             "pending_student_emails": [str(r["username"]).lower() for r in pending_stu_rows],
             "deleted_student_emails": self._get_deleted_student_emails(),
@@ -4267,7 +4407,12 @@ class LabDashboardNode:
         self._last_cloud_ack_at = now_str()
         return {"acked_requests": req_count, "acked_students": stu_count}
 
-    def push_recovery_from_csv_payload(self, students: list[dict[str, Any]], requests: list[dict[str, Any]]) -> dict[str, int]:
+    def push_recovery_from_csv_payload(
+        self,
+        students: list[dict[str, Any]],
+        requests: list[dict[str, Any]],
+        bookings: list[dict[str, Any]] | None = None,
+    ) -> dict[str, int]:
         deleted_set = set(self._get_deleted_student_emails())
         if students:
             filtered_students = [
@@ -4278,6 +4423,8 @@ class LabDashboardNode:
                 self.csv_manager.merge_registered_students(filtered_students, exclude_keys=deleted_set or None)
         if requests:
             self.csv_manager.merge_approved_requests(requests)
+        if bookings:
+            self.csv_manager.merge_equipment_bookings(bookings)
         return self._recover_from_permanent_csvs()
 
     def get_sync_and_storage_status(self) -> dict[str, Any]:
@@ -4684,7 +4831,11 @@ class LabDashboardNode:
             self.csv_path = target_dir / "approved_utility_requests.csv"
         self._set_setting("csv_save_dir", str(target_dir))
         self._set_setting("csv_folder_confirmed", "1")
+        if (target_dir / "equipment_bookings.json").exists():
+            self.csv_manager.merge_equipment_bookings([], extra_read_path=target_dir / "equipment_bookings.json")
+            self._recover_from_permanent_csvs()
         self.write_approved_csv()
+        self.write_bookings_json()
         return {
             "csv_dir": str(target_dir),
             "csv_path": str(self.csv_path),
@@ -4999,6 +5150,15 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                 self._send_csv_response(node.export_all_requests_csv_bytes(), filename=filename)
                 return
 
+            if path == "/api/bookings/export":
+                if not self._require_staff_auth(parsed):
+                    return
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"ok": True, "version": 1, "updated_at": now_str(), "bookings": node.list_all_bookings()},
+                )
+                return
+
             if path == "/api/sync/status":
                 if not self._require_staff_auth(parsed):
                     return
@@ -5052,6 +5212,7 @@ def make_handler(node: LabDashboardNode) -> type[BaseHTTPRequestHandler]:
                 res = node.push_recovery_from_csv_payload(
                     students=list(body.get("students") or []),
                     requests=list(body.get("requests") or []),
+                    bookings=list(body.get("bookings") or []),
                 )
                 self._send_json(HTTPStatus.OK, {"ok": True, **res})
                 return

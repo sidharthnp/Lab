@@ -70,6 +70,21 @@ STUDENT_CSV_COLUMNS: list[str] = [
 ]
 
 
+BOOKING_FIELDS: tuple[str, ...] = (
+    "booking_id",
+    "equipment_name",
+    "slot_date",
+    "start_time",
+    "booked_by_username",
+    "booked_by_name",
+    "roll_number",
+    "request_code",
+    "status",
+    "booked_at",
+    "closed_at",
+)
+
+
 def default_permanent_base_dir() -> Path:
     """Return `%LOCALAPPDATA%\\AmritaLabUtility` on Windows, or `~/.local/share/AmritaLabUtility`."""
     if os.name == "nt":
@@ -99,6 +114,7 @@ class CsvDataManager:
 
         self.approved_csv_path = self.data_dir / "approved_utility_requests.csv"
         self.students_csv_path = self.data_dir / "registered_students.csv"
+        self.bookings_json_path = self.data_dir / "equipment_bookings.json"
         self.lock = threading.RLock()
         self._last_auto_backup_day: str = ""
         self._last_backup_at: str = ""
@@ -181,7 +197,7 @@ class CsvDataManager:
 
     def _atomic_write_bytes(self, target_path: Path, payload: bytes) -> None:
         target_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = target_path.with_suffix(".csv.tmp")
+        tmp_path = target_path.with_suffix(f"{target_path.suffix}.tmp")
         tmp_path.write_bytes(payload)
         os.replace(str(tmp_path), str(target_path))
 
@@ -189,7 +205,7 @@ class CsvDataManager:
         today = datetime.now(IST_TZ).strftime("%Y-%m-%d")
         if self._last_auto_backup_day == today:
             return
-        if self.approved_csv_path.exists() or self.students_csv_path.exists():
+        if self.approved_csv_path.exists() or self.students_csv_path.exists() or self.bookings_json_path.exists():
             self.create_backup(reason="daily")
             self._last_auto_backup_day = today
 
@@ -319,10 +335,139 @@ class CsvDataManager:
         return self.merge_registered_students([row])
 
     # ------------------------------------------------------------------
+    # Permanent Equipment Bookings JSON Persistence
+    # ------------------------------------------------------------------
+    def _normalize_booking_dict(self, raw: Any) -> dict[str, str] | None:
+        if not isinstance(raw, dict):
+            return None
+        bid = str(raw.get("booking_id", "") or "").strip()
+        if not bid:
+            return None
+        cleaned = {col: str(raw.get(col, "") or "") for col in BOOKING_FIELDS}
+        cleaned["booking_id"] = bid
+        st = str(cleaned.get("status", "BOOKED") or "BOOKED").strip().upper()
+        cleaned["status"] = "CLOSED" if st == "CLOSED" else "BOOKED"
+        return cleaned
+
+    def read_equipment_bookings(self, path: Path | None = None) -> list[dict[str, str]]:
+        with self.lock:
+            target = path if path is not None else self.bookings_json_path
+            if not target.exists() or not target.is_file():
+                return []
+            try:
+                raw_text = target.read_text(encoding="utf-8", errors="replace").strip()
+                if not raw_text:
+                    return []
+                parsed = json.loads(raw_text)
+            except Exception:
+                return []
+            items = parsed.get("bookings") if isinstance(parsed, dict) else parsed
+            if not isinstance(items, list):
+                return []
+            by_id: dict[str, dict[str, str]] = {}
+            order: list[str] = []
+            for item in items:
+                cleaned = self._normalize_booking_dict(item)
+                if not cleaned:
+                    continue
+                bid = cleaned["booking_id"]
+                if bid not in by_id:
+                    order.append(bid)
+                    by_id[bid] = cleaned
+                else:
+                    prev = by_id[bid]
+                    merged = dict(prev)
+                    for col in BOOKING_FIELDS:
+                        if cleaned[col]:
+                            merged[col] = cleaned[col]
+                    if prev.get("status") == "CLOSED" or cleaned.get("status") == "CLOSED":
+                        merged["status"] = "CLOSED"
+                        merged["closed_at"] = cleaned.get("closed_at") or prev.get("closed_at") or ""
+                    by_id[bid] = merged
+            return [by_id[k] for k in order]
+
+    def serialize_bookings(self, rows: list[dict[str, Any]]) -> bytes:
+        cleaned_rows: list[dict[str, str]] = []
+        for r in rows:
+            c = self._normalize_booking_dict(r)
+            if c:
+                cleaned_rows.append(c)
+        payload = {
+            "version": 1,
+            "updated_at": self._now_str(),
+            "bookings": cleaned_rows,
+        }
+        return (json.dumps(payload, indent=2) + "\n").encode("utf-8")
+
+    def merge_equipment_bookings(
+        self,
+        incoming_rows: list[dict[str, Any]],
+        extra_read_path: Path | None = None,
+    ) -> list[dict[str, str]]:
+        """Merge booking records into equipment_bookings.json without wiping historical data."""
+        with self.lock:
+            existing = self.read_equipment_bookings(self.bookings_json_path)
+            combined_incoming: list[dict[str, Any]] = []
+            if extra_read_path is not None and extra_read_path.resolve() != self.bookings_json_path.resolve():
+                combined_incoming.extend(self.read_equipment_bookings(extra_read_path))
+            combined_incoming.extend(incoming_rows or [])
+
+            if not combined_incoming and existing:
+                if not self.bookings_json_path.exists():
+                    self._atomic_write_bytes(self.bookings_json_path, self.serialize_bookings(existing))
+                return existing
+
+            merged_map: dict[str, dict[str, str]] = {}
+            order: list[str] = []
+            changed = False
+            for row in existing:
+                bid = row.get("booking_id", "").strip()
+                if not bid:
+                    continue
+                merged_map[bid] = dict(row)
+                order.append(bid)
+
+            for raw in combined_incoming:
+                cleaned = self._normalize_booking_dict(raw)
+                if not cleaned:
+                    continue
+                bid = cleaned["booking_id"]
+                if bid not in merged_map:
+                    merged_map[bid] = cleaned
+                    order.append(bid)
+                    changed = True
+                else:
+                    prev = merged_map[bid]
+                    updated = dict(prev)
+                    for col in BOOKING_FIELDS:
+                        if col in ("status", "closed_at"):
+                            continue
+                        new_val = cleaned[col]
+                        old_val = prev.get(col, "")
+                        if new_val and (not old_val or col == "equipment_name"):
+                            updated[col] = new_val
+                    # Monotonic status rule: CLOSED strictly dominates BOOKED so released equipment stays released
+                    if prev.get("status") == "CLOSED" or cleaned.get("status") == "CLOSED":
+                        updated["status"] = "CLOSED"
+                        updated["closed_at"] = cleaned.get("closed_at") or prev.get("closed_at") or ""
+                    else:
+                        updated["status"] = "BOOKED"
+                    if updated != prev:
+                        merged_map[bid] = updated
+                        changed = True
+
+            final_rows = [merged_map[k] for k in order]
+            if not self.bookings_json_path.exists() or changed:
+                if existing and changed:
+                    self._maybe_daily_backup_before_write()
+                self._atomic_write_bytes(self.bookings_json_path, self.serialize_bookings(final_rows))
+            return final_rows
+
+    # ------------------------------------------------------------------
     # Backup & Controlled Restoration
     # ------------------------------------------------------------------
     def create_backup(self, reason: str = "manual") -> dict[str, Any]:
-        """Create a checksum-verified timestamped backup of both CSV files."""
+        """Create a checksum-verified timestamped backup of both CSV files and equipment_bookings.json."""
         with self.lock:
             ts_id = datetime.now(IST_TZ).strftime("%Y%m%d_%H%M%S_%f")[:19]
             safe_reason = "".join(ch for ch in reason if ch.isalnum() or ch in ("-", "_")) or "backup"
@@ -331,7 +476,7 @@ class CsvDataManager:
             target_dir.mkdir(parents=True, exist_ok=True)
 
             files_meta: dict[str, dict[str, Any]] = {}
-            for src_path in (self.approved_csv_path, self.students_csv_path):
+            for src_path in (self.approved_csv_path, self.students_csv_path, self.bookings_json_path):
                 if src_path.exists() and src_path.is_file():
                     raw = src_path.read_bytes()
                     dest = target_dir / src_path.name
@@ -344,6 +489,7 @@ class CsvDataManager:
                         "bytes": len(raw),
                     }
 
+            all_bookings = self.read_equipment_bookings()
             manifest = {
                 "backup_id": backup_id,
                 "created_at": self._now_str(),
@@ -351,6 +497,7 @@ class CsvDataManager:
                 "files": files_meta,
                 "approved_count": len(self.read_approved_requests()),
                 "student_count": len(self.read_registered_students()),
+                "active_booking_count": sum(1 for b in all_bookings if str(b.get("status", "")).upper() == "BOOKED"),
             }
             (target_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
             self._last_backup_at = manifest["created_at"]
@@ -414,7 +561,7 @@ class CsvDataManager:
             target_dir = self.backup_dir / safe_id
 
             # Safety snapshot before restoration
-            if self.approved_csv_path.exists() or self.students_csv_path.exists():
+            if self.approved_csv_path.exists() or self.students_csv_path.exists() or self.bookings_json_path.exists():
                 self.create_backup(reason="pre_restore")
 
             restored_files: list[str] = []
@@ -430,24 +577,36 @@ class CsvDataManager:
                 self.merge_registered_students(srows)
                 restored_files.append("registered_students.csv")
 
+            bk_bak = target_dir / "equipment_bookings.json"
+            if bk_bak.exists():
+                brows = self.read_equipment_bookings(bk_bak)
+                self.merge_equipment_bookings(brows)
+                restored_files.append("equipment_bookings.json")
+
+            all_bookings = self.read_equipment_bookings()
             return {
                 "restored_backup_id": safe_id,
                 "restored_files": restored_files,
                 "approved_count": len(self.read_approved_requests()),
                 "student_count": len(self.read_registered_students()),
+                "active_booking_count": sum(1 for b in all_bookings if str(b.get("status", "")).upper() == "BOOKED"),
             }
 
     def get_status(self) -> dict[str, Any]:
         with self.lock:
+            all_bookings = self.read_equipment_bookings()
             return {
                 "data_dir": str(self.data_dir),
                 "backup_dir": str(self.backup_dir),
                 "approved_csv_path": str(self.approved_csv_path),
                 "students_csv_path": str(self.students_csv_path),
+                "bookings_json_path": str(self.bookings_json_path),
                 "approved_exists": self.approved_csv_path.exists(),
                 "students_exists": self.students_csv_path.exists(),
+                "bookings_exists": self.bookings_json_path.exists(),
                 "approved_count": len(self.read_approved_requests()),
                 "student_count": len(self.read_registered_students()),
+                "active_booking_count": sum(1 for b in all_bookings if str(b.get("status", "")).upper() == "BOOKED"),
                 "last_backup_at": self._last_backup_at,
                 "backup_count": len(self.list_backups()),
             }

@@ -4365,7 +4365,11 @@
       if (!confirm("Close this booking and make the equipment available for students again?")) return;
       try {
         const res = await apiCall("/api/slots/close", "POST", { booking_id: bookingId });
-        renderState(res.state);
+        if (res && res.state) {
+          currentState = res.state;
+          renderState(res.state);
+        }
+        await writeLiveCsvToBrowserFolder(true);
         showToast("Equipment slot closed — equipment is now available for booking.", "success");
       } catch (err) {
         showToast(err.message, "error");
@@ -4958,7 +4962,9 @@
       const reqSig = saved.map(r => `${r.request_code}|${r.status}|${r.decided_at || ""}|${r.technician_note || ""}|${r.advisor_note || ""}`).join(";;");
       const studs = Array.isArray(st.registered_students) ? st.registered_students : [];
       const stuSig = studs.map(s => `${s.username || ""}|${s.roll_number || ""}|${s.created_at || ""}|${s.account_status || ""}`).join(";;");
-      return `${reqSig}##${stuSig}`;
+      const bks = Array.isArray(st.active_bookings) ? st.active_bookings : [];
+      const bkSig = bks.map(b => `${b.booking_id || ""}|${b.status || ""}|${b.closed_at || ""}`).join(";;");
+      return `${reqSig}##${stuSig}##${bkSig}`;
     }
 
     function parseCsvRows(csvText) {
@@ -5074,6 +5080,76 @@
       return { keptExisting: false, missingOnServer };
     }
 
+    async function mergeAndWriteBookingsJsonFile(dirHandle, serverBookingsList) {
+      const serverRows = Array.isArray(serverBookingsList) ? serverBookingsList : [];
+      let existingRows = [];
+      try {
+        const existingHandle = await dirHandle.getFileHandle("equipment_bookings.json", { create: false });
+        const existingFile = await existingHandle.getFile();
+        const rawJson = JSON.parse(await existingFile.text());
+        const list = Array.isArray(rawJson) ? rawJson : (Array.isArray(rawJson?.bookings) ? rawJson.bookings : []);
+        existingRows = list.filter(b => b && String(b.booking_id || "").trim());
+      } catch (_) {}
+
+      // Never wipe existing local equipment_bookings.json if server restarted empty
+      if (serverRows.length === 0 && existingRows.length > 0) {
+        return { keptExisting: true, missingOnServer: existingRows };
+      }
+
+      const normStatus = (st) => (String(st || "BOOKED").trim().toUpperCase() === "CLOSED" ? "CLOSED" : "BOOKED");
+      const serverMap = new Map();
+      for (const b of serverRows) {
+        const bid = String(b?.booking_id || "").trim();
+        if (bid) serverMap.set(bid, b);
+      }
+
+      const missingOnServer = existingRows.filter(b => {
+        const bid = String(b?.booking_id || "").trim();
+        if (!bid) return false;
+        const srv = serverMap.get(bid);
+        if (!srv) return true;
+        return normStatus(b.status) === "CLOSED" && normStatus(srv.status) !== "CLOSED";
+      });
+
+      const mergedMap = new Map();
+      const applyRecord = (rec) => {
+        const bid = String(rec?.booking_id || "").trim();
+        if (!bid) return;
+        const prev = mergedMap.get(bid) || {};
+        const nextSt = (normStatus(prev.status) === "CLOSED" || normStatus(rec.status) === "CLOSED") ? "CLOSED" : "BOOKED";
+        mergedMap.set(bid, {
+          booking_id: bid,
+          equipment_name: String(rec.equipment_name || prev.equipment_name || ""),
+          slot_date: String(rec.slot_date || prev.slot_date || ""),
+          start_time: String(rec.start_time || prev.start_time || ""),
+          booked_by_username: String(rec.booked_by_username || prev.booked_by_username || ""),
+          booked_by_name: String(rec.booked_by_name || prev.booked_by_name || ""),
+          roll_number: String(rec.roll_number || prev.roll_number || ""),
+          request_code: String(rec.request_code || prev.request_code || ""),
+          status: nextSt,
+          booked_at: String(prev.booked_at || rec.booked_at || ""),
+          closed_at: String((nextSt === "CLOSED" ? (rec.closed_at || prev.closed_at || "") : "")),
+        });
+      };
+      for (const b of existingRows) applyRecord(b);
+      for (const b of serverRows) applyRecord(b);
+
+      const finalBookings = Array.from(mergedMap.values());
+      if (finalBookings.length === 0 && existingRows.length === 0) {
+        return { keptExisting: false, missingOnServer: [] };
+      }
+      const outObj = {
+        version: 1,
+        updated_at: getAccurateClientDate().toISOString().replace("T", " ").slice(0, 19),
+        bookings: finalBookings,
+      };
+      const fileHandle = await dirHandle.getFileHandle("equipment_bookings.json", { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(new Blob([JSON.stringify(outObj, null, 2) + "\n"], { type: "application/json;charset=utf-8;" }));
+      await writable.close();
+      return { keptExisting: false, missingOnServer };
+    }
+
     let cloudRecoveryAttempted = false;
     let lastBrowserCsvSyncAt = "";
 
@@ -5122,6 +5198,18 @@
           }
         } catch (_) {}
 
+        let bkMerge = { missingOnServer: [] };
+        try {
+          const bkResp = await fetch("/api/bookings/export", { method: "GET", headers });
+          if (bkResp.ok) {
+            const bkJson = await bkResp.json();
+            bkMerge = await mergeAndWriteBookingsJsonFile(
+              browserCsvDirHandle,
+              Array.isArray(bkJson?.bookings) ? bkJson.bookings : []
+            );
+          }
+        } catch (_) {}
+
         // Acknowledge local CSV write to server so Pending count drops to 0 and status turns Active
         try {
           const reqParsedRows = parseCsvRows(serverCsvText).rows;
@@ -5134,17 +5222,19 @@
           lastBrowserCsvSyncAt = getAccurateClientDate().toISOString().replace("T", " ").slice(0, 19);
         } catch (_) {}
 
-        // If local CSV holds historical records missing on server (e.g. Render restart), recover them automatically
+        // If local CSV/JSON holds historical records missing on server (e.g. Render restart), recover them automatically
         const missingReqs = (reqMerge && reqMerge.missingOnServer) || [];
         const missingStus = (stuMerge && stuMerge.missingOnServer) || [];
-        if (!cloudRecoveryAttempted && (missingReqs.length > 0 || missingStus.length > 0)) {
+        const missingBookings = (bkMerge && bkMerge.missingOnServer) || [];
+        if (!cloudRecoveryAttempted && (missingReqs.length > 0 || missingStus.length > 0 || missingBookings.length > 0)) {
           cloudRecoveryAttempted = true;
           try {
             const recRes = await apiCall("/api/sync/push-recovery", "POST", {
               requests: missingReqs,
               students: missingStus,
+              bookings: missingBookings,
             });
-            if (recRes && (recRes.recovered_requests > 0 || recRes.recovered_students > 0)) {
+            if (recRes && (recRes.recovered_requests > 0 || recRes.recovered_students > 0 || recRes.recovered_bookings > 0)) {
               const refreshed = await apiCall("/api/state", "GET");
               if (refreshed && refreshed.state) {
                 currentState = refreshed.state;

@@ -168,17 +168,29 @@ class LocalCsvSyncAgent:
 
             remote_students = list(pull_res.get("students") or [])
             remote_requests = list(pull_res.get("requests") or [])
+            remote_bookings = list(pull_res.get("bookings") or [])
             pending_req_codes = set(pull_res.get("pending_request_codes") or [])
             pending_stu_emails = {str(e).strip().lower() for e in (pull_res.get("pending_student_emails") or [])}
             deleted_stu_emails = {str(e).strip().lower() for e in (pull_res.get("deleted_student_emails") or []) if str(e).strip()}
 
             # If Primary PC has historical records that the online server lacks (e.g. after Render restart),
-            # push local CSV records back to the online server once per server boot.
-            if host_mode == "primary" and (boot_id != self._recovery_pushed_for_boot_id or len(remote_requests) == 0 or len(remote_students) == 0):
+            # push local CSV and equipment_bookings.json records back to the online server once per server boot.
+            if host_mode == "primary" and (
+                boot_id != self._recovery_pushed_for_boot_id
+                or len(remote_requests) == 0
+                or len(remote_students) == 0
+                or len(remote_bookings) == 0
+            ):
                 local_reqs = self.csv_manager.read_approved_requests()
                 local_stus = self.csv_manager.read_registered_students()
+                local_bks = self.csv_manager.read_equipment_bookings()
                 remote_req_codes = {str(r.get("request_code", "")).strip() for r in remote_requests}
                 remote_stu_emails = {str(s.get("Amrita Email", "")).strip().lower() for s in remote_students}
+                remote_bk_by_id = {
+                    str(b.get("booking_id", "")).strip(): str(b.get("status", "")).strip().upper()
+                    for b in remote_bookings
+                    if str(b.get("booking_id", "")).strip()
+                }
 
                 missing_reqs = [r for r in local_reqs if r.get("request_code", "").strip() and r.get("request_code", "").strip() not in remote_req_codes]
                 missing_stus = [
@@ -187,19 +199,30 @@ class LocalCsvSyncAgent:
                     and s.get("Amrita Email", "").strip().lower() not in remote_stu_emails
                     and s.get("Amrita Email", "").strip().lower() not in deleted_stu_emails
                 ]
+                missing_bookings = [
+                    b for b in local_bks
+                    if b.get("booking_id", "").strip()
+                    and (
+                        b.get("booking_id", "").strip() not in remote_bk_by_id
+                        or (
+                            str(b.get("status", "")).strip().upper() == "CLOSED"
+                            and remote_bk_by_id.get(b.get("booking_id", "").strip()) == "BOOKED"
+                        )
+                    )
+                ]
 
-                if missing_reqs or missing_stus:
+                if missing_reqs or missing_stus or missing_bookings:
                     p_code, p_res = self._http_json(
                         "POST",
                         "/api/sync/push-recovery",
-                        {"requests": missing_reqs, "students": missing_stus},
+                        {"requests": missing_reqs, "students": missing_stus, "bookings": missing_bookings},
                     )
                     if p_code == 200 and p_res.get("ok"):
                         self._recovery_pushed_for_boot_id = boot_id
                 else:
                     self._recovery_pushed_for_boot_id = boot_id
 
-            # Write pulled records into authoritative local CSVs (Primary PC only; Secondary keeps read-only view)
+            # Write pulled records into authoritative local CSVs/JSON (Primary PC only; Secondary keeps read-only view)
             written_req_codes: list[str] = []
             written_stu_emails: list[str] = []
             if host_mode == "primary":
@@ -217,6 +240,8 @@ class LocalCsvSyncAgent:
                         for s in remote_students
                         if str(s.get("Amrita Email", "")).strip().lower() in pending_stu_emails
                     ]
+                if remote_bookings:
+                    self.csv_manager.merge_equipment_bookings(remote_bookings)
 
                 # Only acknowledge AFTER atomic local CSV writes succeed
                 if written_req_codes or written_stu_emails:
